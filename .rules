@@ -1,0 +1,73 @@
+# Project: Advanced POS & Shop Management System
+# System Instruction: You are an expert AI Master Developer Agent. You must strictly follow all instructions, tech stacks, themes, and feature requirements listed below. Do not deviate, skip, or write lazy code.
+
+## 1. Technology Stack
+- Frontend: Next.js
+- UI Design: Tailwind CSS & Shadcn UI
+- Backend: NestJS
+- Database: PostgreSQL
+- Real-time Sync: Socket.io
+- Authentication & Security: JWT with RBAC (Role-Based Access Control)
+- State Management: Redux Toolkit
+
+## 2. UI/UX Theme Specifications (Warm Minimalist & Earthy Theme)
+You must strictly use these exact colors and styles. Do not improvise.
+- Primary/Accent Color: Deep Walnut / Rich Wood Brown (`#4E342E` or `stone-800`). Use for buttons, headers, and main icons.
+- Background Color: Warm Off-White / Soft Cream (`#F9F8F6` or `bg-stone-50`).
+- Card & Panel Background: Pure White (`#FFFFFF`) with soft drop shadow (`shadow-sm` or `shadow-md`).
+- Text Color: Dark Charcoal (`#1F2937` or `text-gray-800`).
+- Success Message: Muted Green (`#4ADE80`).
+- Alert/Delete Button: Soft Terracotta/Red (`#EF4444`).
+
+## 3. Core Modules & Features (Must implement sequentially & flawlessly)
+
+### Feature 1: Dashboard & Analytics
+- Overview metrics: Today's Total Sales, Total Expense, Total Collection, Net Profit.
+- Alert System: Real-time UI alerts/charts for Low Stock and High Due (Customer arrears).
+
+### Feature 2: Role & User Management (RBAC)
+- Roles: Admin, Manager, Cashier, Salesman.
+- Access Control: Restrict Cashier from deleting/editing previous memos. Manager can update stock. Strictly enforce permissions on backend (NestJS Guards) and frontend (Next.js middleware/UI conditional rendering).
+
+### Feature 3: Inventory / Product Management
+- Fields: Category, Brand, Product Name, Image, Purchase Price, Selling Price, Stock Quantity.
+- Barcode/QR: Auto-generate for each product, with printable formats.
+
+### Feature 4: Supplier & Purchase Management
+- Supplier Profile: Name, Phone, Address.
+- Purchase Invoice: Entry form that automatically increments stock.
+- Supplier Due: Track paid and due amounts for each supplier.
+
+### Feature 5: Sales Module / POS Panel (Critical & Fast)
+- Cart System: Instant add via Barcode scan or Name search.
+- Discount & VAT: Support both % and fixed amount (flat) discounts/taxes on specific items or total memo.
+- Payment Methods: Cash, Card, Mobile Banking (bKash/Nagad), Mixed Payment.
+- Invoice Print: Auto-print thermal and A4 format upon payment completion.
+- Hold Sale: Ability to save current cart state to serve another customer, then resume later.
+
+### Feature 6: Customer Management
+- Profile: Name, Mobile number, past purchase history.
+- Credit/Due Tracking: Save unpaid amounts as 'Due'. Implement a "Due Receive" function.
+- Loyalty Point: Award points based on purchase volume; allow redemption for discounts.
+
+### Feature 7: Accounting & Expense Tracking
+- Daily Expense: Form to enter costs (e.g., snacks, electricity, transport, salary).
+- Profit & Loss: Auto-calculate Net Profit = (Total Sales) - (Purchase Cost of sold items) - (Daily Expenses).
+
+### Feature 8: Return & Damage Management
+- Sales Return: Use old invoice number, increment stock, decrement cash box.
+- Damage Entry: Decrement stock, but do NOT add to sales revenue (record as loss).
+
+### Feature 9: Reporting & Analytics
+- Filters: Daily, Monthly, Yearly.
+- Types: Sales Report, Stock Report, Due Report, Best Selling/Non-selling items.
+- Export: 1-click download for PDF and Excel.
+
+### Feature 10: Settings & Integration
+- Shop Settings: Configurable Shop Name (Default example: Al-amin Furniture), Logo, Address, and Invoice Footer (e.g., "Goods once sold cannot be returned").
+- Architecture: Keep the database schema scalable to easily support multi-store businesses in the future.
+
+## 4. Agent Behavior & Coding Rules
+- Zero Lazy Coding: NEVER use placeholders like `// write rest of the code here`. Provide complete, fully functional files.
+- Self-Healing: If terminal or browser throws an error, read the logs, analyze the root cause, and fix it automatically without waiting for my prompt.
+- Component Structure: Build modular, reusable components for Shadcn UI.

@@ -1,0 +1,281 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "library"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Shop {
+  id        Int       @id @default(autoincrement())
+  name      String
+  address   String?
+  phone     String?
+  phone2    String?
+  logo      String?
+  users     User[]
+  categories Category[]
+  brands    Brand[]
+  products  Product[]
+  customers Customer[]
+  suppliers Supplier[]
+  purchases Purchase[]
+  sales     Sale[]
+  expenses  Expense[]
+  returns   Return[]
+  damages   Damage[]
+  settings  Setting[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique // Admin, Manager, Cashier, Salesman
+  description String?
+  users       User[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String   @unique
+  password  String
+  roleId    Int
+  role      Role     @relation(fields: [roleId], references: [id])
+  shopId      Int      @default(1)
+  shop        Shop     @relation(fields: [shopId], references: [id])
+  salesTarget Float?   @default(0)
+  profilePicture String?
+  permissions String?  // Stores JSON-stringified permissions
+  targets     UserTarget[]
+  salesMade   Sale[]   @relation("SaleSeller")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Category {
+  id          Int       @id @default(autoincrement())
+  name        String
+  description String?
+  products    Product[]
+  shopId      Int       @default(1)
+  shop        Shop      @relation(fields: [shopId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([name, shopId])
+}
+
+model Brand {
+  id          Int       @id @default(autoincrement())
+  name        String    @unique
+  description String?
+  products    Product[]
+  shopId      Int       @default(1)
+  shop        Shop      @relation(fields: [shopId], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Product {
+  id            Int             @id @default(autoincrement())
+  name          String
+  image         String?
+  purchasePrice Float
+  sellingPrice  Float
+  minPrice      Float           @default(0)
+  maxPrice      Float           @default(0)
+  stock         Int             @default(0)
+  categoryId    Int
+  category      Category        @relation(fields: [categoryId], references: [id])
+  brandId       Int
+  brand         Brand           @relation(fields: [brandId], references: [id])
+  shopId        Int             @default(1)
+  shop          Shop            @relation(fields: [shopId], references: [id])
+  saleItems     SaleItem[]
+  purchaseItems PurchaseItem[]
+  returns       Return[]
+  damages       Damage[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model Supplier {
+  id        Int        @id @default(autoincrement())
+  name      String
+  phone     String
+  address   String?
+  purchases Purchase[]
+  shopId    Int        @default(1)
+  shop      Shop       @relation(fields: [shopId], references: [id])
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+model Purchase {
+  id         Int            @id @default(autoincrement())
+  supplierId Int
+  supplier   Supplier       @relation(fields: [supplierId], references: [id])
+  total      Float
+  paid       Float
+  due        Float
+  status     String         @default("COMPLETED")
+  items      PurchaseItem[]
+  payments   PurchasePaymentHistory[]
+  shopId     Int            @default(1)
+  shop       Shop           @relation(fields: [shopId], references: [id])
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+}
+
+model PurchasePaymentHistory {
+  id            Int      @id @default(autoincrement())
+  purchaseId    Int
+  purchase      Purchase @relation(fields: [purchaseId], references: [id])
+  amount        Float
+  paymentMethod String
+  createdAt     DateTime @default(now())
+}
+
+model PurchaseItem {
+  id         Int      @id @default(autoincrement())
+  purchaseId Int
+  purchase   Purchase @relation(fields: [purchaseId], references: [id])
+  productId  Int
+  product    Product  @relation(fields: [productId], references: [id])
+  quantity   Int
+  unitPrice  Float
+  total      Float
+}
+
+model Customer {
+  id            Int      @id @default(autoincrement())
+  name          String
+  phone         String   @unique
+  phone2        String?
+  address       String?
+  loyaltyPoints Int      @default(0)
+  sales         Sale[]
+  shopId        Int      @default(1)
+  shop          Shop     @relation(fields: [shopId], references: [id])
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+model Sale {
+  id            Int        @id @default(autoincrement())
+  invoiceNo     String?
+  customerId    Int?
+  customer      Customer?  @relation(fields: [customerId], references: [id])
+  totalAmount   Float
+  discount      Float      @default(0)
+  vat           Float      @default(0)
+  netTotal      Float
+  paid          Float
+  due           Float
+  paymentMethod String     // Cash, Card, Mobile, Mixed
+  status        String     @default("COMPLETED") // COMPLETED, HOLD
+  items         SaleItem[]
+  payments      PaymentHistory[]
+  returns       Return[]
+  sellerId      Int?
+  seller        User?      @relation("SaleSeller", fields: [sellerId], references: [id])
+  shopId        Int        @default(1)
+  shop          Shop       @relation(fields: [shopId], references: [id])
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+}
+
+model PaymentHistory {
+  id            Int      @id @default(autoincrement())
+  saleId        Int
+  sale          Sale     @relation(fields: [saleId], references: [id])
+  amount        Float
+  paymentMethod String
+  createdAt     DateTime @default(now())
+}
+
+model SaleItem {
+  id        Int     @id @default(autoincrement())
+  saleId    Int
+  sale      Sale    @relation(fields: [saleId], references: [id])
+  productId Int?
+  product   Product? @relation(fields: [productId], references: [id])
+  customName String?
+  quantity  Int
+  unitPrice Float
+  total     Float
+}
+
+model Expense {
+  id          Int      @id @default(autoincrement())
+  title       String
+  amount      Float
+  description String?
+  shopId      Int      @default(1)
+  shop        Shop     @relation(fields: [shopId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Return {
+  id        Int      @id @default(autoincrement())
+  saleId    Int
+  sale      Sale     @relation(fields: [saleId], references: [id])
+  productId Int
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Int
+  amount    Float
+  shopId    Int      @default(1)
+  shop      Shop     @relation(fields: [shopId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Damage {
+  id          Int      @id @default(autoincrement())
+  productId   Int
+  product     Product  @relation(fields: [productId], references: [id])
+  quantity    Int
+  description String?
+  shopId      Int      @default(1)
+  shop        Shop     @relation(fields: [shopId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Setting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String
+  shopId    Int      @default(1)
+  shop      Shop     @relation(fields: [shopId], references: [id])
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+
+model PaymentMethod {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model UserTarget {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id])
+  year      Int
+  month     Int      // 1-12
+  amount    Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, year, month])
+}
