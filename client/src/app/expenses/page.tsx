@@ -5,6 +5,7 @@ import Sidebar from '../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { useGetExpensesQuery, useCreateExpenseMutation, useDeleteExpenseMutation, useGetShopsQuery } from '../../store/apiSlice';
+import toast from 'react-hot-toast';
 
 export default function ExpensesPage() {
   const { data: expenses, isLoading } = useGetExpensesQuery();
@@ -54,7 +55,7 @@ export default function ExpensesPage() {
       setShowAddModal(false);
       setNewExpense({ title: '', amount: '', description: '', shopId: '' });
     } catch (err) {
-      alert('Failed to add expense');
+      toast.error('Failed to add expense');
     }
   };
 
@@ -63,7 +64,7 @@ export default function ExpensesPage() {
       try {
         await deleteExpense(id).unwrap();
       } catch (err) {
-        alert('Failed to delete expense');
+        toast.error('Failed to delete expense');
       }
     }
   };

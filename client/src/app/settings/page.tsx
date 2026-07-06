@@ -5,6 +5,7 @@ import Link from 'next/link';
 import Sidebar from '../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import toast from 'react-hot-toast';
 import { 
   useGetShopsQuery, 
   useDeleteShopMutation,
@@ -36,7 +37,7 @@ export default function SettingsPage() {
       } catch (err: any) {
         console.warn('Failed to delete shop:', err);
         const errorMsg = err?.data?.message || 'Failed to delete shop. Ensure there are no users tied to it.';
-        alert(errorMsg);
+        toast.error(errorMsg);
       }
     }
   };
@@ -49,7 +50,7 @@ export default function SettingsPage() {
       setNewPmName('');
     } catch (err) {
       console.error('Failed to add payment method', err);
-      alert('Failed to add payment method');
+      toast.error('Failed to add payment method');
     }
   };
 
@@ -61,7 +62,7 @@ export default function SettingsPage() {
       setEditingPmName('');
     } catch (err) {
       console.error('Failed to update payment method', err);
-      alert('Failed to update payment method');
+      toast.error('Failed to update payment method');
     }
   };
 
@@ -70,7 +71,7 @@ export default function SettingsPage() {
       try {
         await deletePaymentMethod(id).unwrap();
       } catch (err) {
-        alert('Failed to delete payment method');
+        toast.error('Failed to delete payment method');
       }
     }
   };

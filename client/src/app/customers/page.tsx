@@ -6,6 +6,7 @@ import Sidebar from '../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { useGetCustomersQuery, useCreateCustomerMutation } from '../../store/apiSlice';
+import toast from 'react-hot-toast';
 
 export default function CustomersPage() {
   const { data: customers, isLoading } = useGetCustomersQuery({});
@@ -27,7 +28,7 @@ export default function CustomersPage() {
       setNewCustomer({ name: '', phone: '' });
     } catch (err) {
       console.error('Failed to create customer:', err);
-      alert('Failed to add customer. Phone number might already exist.');
+      toast.error('Failed to add customer. Phone number might already exist.');
     }
   };
 

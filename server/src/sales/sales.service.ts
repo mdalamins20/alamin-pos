@@ -23,87 +23,92 @@ export class SalesService {
     const randomStr = Math.floor(1000 + Math.random() * 9000);
     const invoiceNo = `INV-${dateStr}-${randomStr}`;
 
-    return this.prisma.$transaction(async (prisma) => {
-      // Check stock availability
-      if (data.status !== 'PRE_ORDER') {
-        for (const item of data.items) {
-          if (item.productId) {
-            const product = await prisma.product.findUnique({ where: { id: item.productId } });
-            if (!product || product.stock < item.quantity) {
-              throw new BadRequestException(`Insufficient stock for product ID: ${item.productId}`);
+    try {
+      return await this.prisma.$transaction(async (prisma) => {
+        // Check stock availability
+        if (data.status !== 'PRE_ORDER') {
+          for (const item of data.items) {
+            if (item.productId) {
+              const product = await prisma.product.findUnique({ where: { id: item.productId } });
+              if (!product || product.stock < item.quantity) {
+                throw new BadRequestException(`Insufficient stock for product: ${product?.name || item.productId}`);
+              }
             }
           }
         }
-      }
 
-      // Create Sale
-      const sale = await prisma.sale.create({
-        data: {
-          invoiceNo,
-          customerId: data.customerId,
-          totalAmount: data.totalAmount,
-          discount: data.discount,
-          vat: data.vat,
-          netTotal: data.netTotal,
-          paid: data.paid,
-          due: due,
-          paymentMethod: data.paymentMethod,
-          status: data.status || 'COMPLETED',
-          sellerId: data.sellerId,
-          items: {
-            create: data.items.map(item => {
-              if (item.productId) {
-                return {
-                  quantity: item.quantity,
-                  unitPrice: item.unitPrice,
-                  total: item.total,
-                  customName: item.customName,
-                  product: { connect: { id: item.productId } }
-                };
-              } else {
-                return {
-                  quantity: item.quantity,
-                  unitPrice: item.unitPrice,
-                  total: item.total,
-                  customName: item.customName,
-                };
-              }
-            }),
+        // Create Sale
+        const sale = await prisma.sale.create({
+          data: {
+            invoiceNo,
+            customerId: data.customerId,
+            totalAmount: data.totalAmount,
+            discount: data.discount,
+            vat: data.vat,
+            netTotal: data.netTotal,
+            paid: data.paid,
+            due: due,
+            paymentMethod: data.paymentMethod,
+            status: data.status || 'COMPLETED',
+            sellerId: data.sellerId,
+            items: {
+              create: data.items.map(item => {
+                if (item.productId) {
+                  return {
+                    quantity: item.quantity,
+                    unitPrice: item.unitPrice,
+                    total: item.total,
+                    customName: item.customName,
+                    product: { connect: { id: item.productId } }
+                  };
+                } else {
+                  return {
+                    quantity: item.quantity,
+                    unitPrice: item.unitPrice,
+                    total: item.total,
+                    customName: item.customName,
+                  };
+                }
+              }),
+            },
           },
-        },
-        include: { items: true },
-      });
+          include: { items: true },
+        });
 
-      // Update Product stocks
-      if (data.status !== 'PRE_ORDER') {
-        for (const item of data.items) {
-          if (item.productId) {
-            await prisma.product.update({
-              where: { id: item.productId },
-              data: {
-                stock: { decrement: item.quantity },
-              },
-            });
+        // Update Product stocks
+        if (data.status !== 'PRE_ORDER') {
+          for (const item of data.items) {
+            if (item.productId) {
+              await prisma.product.update({
+                where: { id: item.productId },
+                data: {
+                  stock: { decrement: item.quantity },
+                },
+              });
+            }
           }
         }
-      }
 
-      // Update Customer Loyalty Points
-      if (data.customerId) {
-        const pointsEarned = Math.floor(data.netTotal / 100); // 1 point per 100 spent
-        await prisma.customer.update({
-          where: { id: data.customerId },
-          data: { loyaltyPoints: { increment: pointsEarned } },
-        });
-      }
+        // Update Customer Loyalty Points
+        if (data.customerId) {
+          const pointsEarned = Math.floor(data.netTotal / 100); // 1 point per 100 spent
+          await prisma.customer.update({
+            where: { id: data.customerId },
+            data: { loyaltyPoints: { increment: pointsEarned } },
+          });
+        }
 
-      return sale;
-    });
+        return sale;
+      });
+    } catch (error: any) {
+      require('fs').appendFileSync('error.log', new Date().toISOString() + ': ' + error.message + '\n' + error.stack + '\n');
+      throw error;
+    }
   }
 
   findAll() {
     return this.prisma.sale.findMany({
-      include: { customer: true, seller: true, payments: true },
+      include: { customer: true, seller: true, payments: true, items: { include: { product: true } } },
       orderBy: { createdAt: 'desc' }
     });
   }

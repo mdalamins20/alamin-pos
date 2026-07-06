@@ -6,6 +6,7 @@ import Sidebar from '../../../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
 import { Input } from '../../../../components/ui/input';
 import { useCreateShopMutation } from '../../../../store/apiSlice';
+import toast from 'react-hot-toast';
 
 export default function AddShopPage() {
   const router = useRouter();
@@ -16,6 +17,7 @@ export default function AddShopPage() {
     address: '',
     phone: '',
     phone2: '',
+    email: '',
     logo: ''
   });
 
@@ -42,11 +44,11 @@ export default function AddShopPage() {
         categories: categories.length > 0 ? categories : undefined
       }).unwrap();
       
-      alert('Shop created successfully!');
+      toast.success('Shop created successfully!');
       router.push('/settings');
     } catch (err: any) {
       console.error('Failed to create shop:', err);
-      alert(err?.data?.message || 'Failed to create shop');
+      toast.error(err?.data?.message || 'Failed to create shop');
     }
   };
 
@@ -83,6 +85,10 @@ export default function AddShopPage() {
                 <div>
                   <label className="text-sm font-medium mb-1 block">Phone 2 (Optional)</label>
                   <Input value={shopForm.phone2} onChange={e => setShopForm({...shopForm, phone2: e.target.value})} />
+                </div>
+                <div>
+                  <label className="text-sm font-medium mb-1 block">Email (Optional)</label>
+                  <Input type="email" value={shopForm.email} onChange={e => setShopForm({...shopForm, email: e.target.value})} />
                 </div>
                 <div className="md:col-span-2">
                   <label className="text-sm font-medium mb-1 block">Logo URL (Optional)</label>

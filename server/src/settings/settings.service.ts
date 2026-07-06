@@ -33,6 +33,7 @@ export class SettingsService implements OnModuleInit {
       shopName: shop?.name || '',
       address: shop?.address || '',
       phone: shop?.phone || '',
+      email: shop?.email || '',
     };
     for (const s of settings) {
       result[s.key] = s.value;
@@ -49,11 +50,12 @@ export class SettingsService implements OnModuleInit {
           name: data.shopName || undefined,
           address: data.address || undefined,
           phone: data.phone || undefined,
+          email: data.email || undefined,
         }
       });
     }
 
-    const reservedKeys = ['shopName', 'address', 'phone'];
+    const reservedKeys = ['shopName', 'address', 'phone', 'email'];
     for (const [key, value] of Object.entries(data)) {
       if (reservedKeys.includes(key)) continue;
       

@@ -89,6 +89,7 @@ export const apiSlice = createApi({
       }),
       invalidatesTags: ['Product'],
     }),
+
     getSalesReport: builder.query({
       query: () => '/reports/sales',
     }),
@@ -310,6 +311,7 @@ export const {
   useCreateProductMutation,
   useUpdateProductMutation,
   useDeleteProductMutation,
+
   useCreateSaleMutation,
   useGetDashboardDataQuery,
   useGetSalesReportQuery,

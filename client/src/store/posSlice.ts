@@ -1,4 +1,5 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
+import toast from 'react-hot-toast';
 
 interface CartItem {
   id: string | number;
@@ -34,13 +35,13 @@ const posSlice = createSlice({
       const existing = state.cart.find(item => item.id === action.payload.id);
       if (existing) {
         if (existing.quantity + action.payload.quantity > existing.stock) {
-          alert('Cannot add more than available stock.');
+          toast.error('Cannot add more than available stock.');
         } else {
           existing.quantity += action.payload.quantity;
         }
       } else {
         if (action.payload.quantity > action.payload.stock) {
-          alert('Cannot add more than available stock.');
+          toast.error('Cannot add more than available stock.');
         } else {
           state.cart.push(action.payload);
         }
@@ -49,12 +50,17 @@ const posSlice = createSlice({
     removeFromCart(state, action: PayloadAction<string | number>) {
       state.cart = state.cart.filter(item => item.id !== action.payload);
     },
-    updateCartItemPrice(state, action: PayloadAction<{id: string | number, price: number}>) {
-      const item = state.cart.find(i => i.id === action.payload.id);
+    updateCartItemPrice(state, action: PayloadAction<{ id: string | number; price: number }>) {
+      const item = state.cart.find(item => item.id === action.payload.id);
       if (item) {
-        item.price = action.payload.price;
+        if (action.payload.price >= item.minPrice && action.payload.price <= item.maxPrice) {
+          item.price = action.payload.price;
+        } else {
+          item.price = action.payload.price; // Allow overriding for now
+        }
       }
     },
+
     clearCart(state) {
       state.cart = [];
       state.discount = 0;

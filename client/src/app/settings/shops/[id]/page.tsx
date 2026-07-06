@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation';
 import Sidebar from '../../../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
 import { Input } from '../../../../components/ui/input';
+import toast from 'react-hot-toast';
 import { 
   useGetShopByIdQuery, 
   useUpdateShopMutation,
@@ -27,6 +28,7 @@ export default function EditShopPage() {
     address: '',
     phone: '',
     phone2: '',
+    email: '',
     logo: ''
   });
 
@@ -44,6 +46,7 @@ export default function EditShopPage() {
         address: shop.address || '',
         phone: shop.phone || '',
         phone2: shop.phone2 || '',
+        email: shop.email || '',
         logo: shop.logo || ''
       });
       setExistingCategories(shop.categories || []);
@@ -67,7 +70,7 @@ export default function EditShopPage() {
       setEditingCatId(null);
       refetch();
     } catch (err: any) {
-      alert(err?.data?.message || 'Failed to update category');
+      toast.error(err?.data?.message || 'Failed to update category');
     }
   };
 
@@ -77,7 +80,7 @@ export default function EditShopPage() {
         await deleteCategory(catId).unwrap();
         refetch();
       } catch (err: any) {
-        alert(err?.data?.message || 'Failed to delete category');
+        toast.error(err?.data?.message || 'Failed to delete category');
       }
     }
   };
@@ -93,11 +96,11 @@ export default function EditShopPage() {
         categories: newCategories.length > 0 ? newCategories : undefined
       }).unwrap();
       
-      alert('Shop updated successfully!');
+      toast.success('Shop updated successfully!');
       router.push('/settings');
     } catch (err: any) {
       console.error('Failed to update shop:', err);
-      alert(err?.data?.message || 'Failed to update shop');
+      toast.error(err?.data?.message || 'Failed to update shop');
     }
   };
 
@@ -149,6 +152,10 @@ export default function EditShopPage() {
                       <label className="text-sm font-medium mb-1 block">Phone 2</label>
                       <Input value={shopForm.phone2} onChange={e => setShopForm({...shopForm, phone2: e.target.value})} />
                     </div>
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium mb-1 block">Email</label>
+                    <Input type="email" value={shopForm.email || ''} onChange={e => setShopForm({...shopForm, email: e.target.value})} />
                   </div>
                   <div>
                     <label className="text-sm font-medium mb-1 block">Logo URL</label>

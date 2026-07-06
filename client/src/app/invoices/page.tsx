@@ -6,6 +6,23 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/ca
 import { Input } from '../../components/ui/input';
 import { useGetSalesQuery, useGetPurchasesQuery } from '../../store/apiSlice';
 import { useReactToPrint } from 'react-to-print';
+import { downloadInvoicePDF } from '../../utils/pdfGenerator';
+
+function numberToWords(num: number): string {
+  if (num === 0) return 'Zero';
+  const a = ['','One ','Two ','Three ','Four ', 'Five ','Six ','Seven ','Eight ','Nine ','Ten ','Eleven ','Twelve ','Thirteen ','Fourteen ','Fifteen ','Sixteen ','Seventeen ','Eighteen ','Nineteen '];
+  const b = ['', '', 'Twenty','Thirty','Forty','Fifty', 'Sixty','Seventy','Eighty','Ninety'];
+  
+  const inWords = (n: number): string => {
+    if (n < 20) return a[n];
+    if (n < 100) return b[Math.floor(n / 10)] + (n % 10 !== 0 ? '-' + a[n % 10] : ' ');
+    if (n < 1000) return a[Math.floor(n / 100)] + 'Hundred ' + (n % 100 !== 0 ? 'and ' + inWords(n % 100) : '');
+    if (n < 100000) return inWords(Math.floor(n / 1000)) + 'Thousand ' + (n % 1000 !== 0 ? inWords(n % 1000) : '');
+    if (n < 10000000) return inWords(Math.floor(n / 100000)) + 'Lakh ' + (n % 100000 !== 0 ? inWords(n % 100000) : '');
+    return inWords(Math.floor(n / 10000000)) + 'Crore ' + (n % 10000000 !== 0 ? inWords(n % 10000000) : '');
+  };
+  return inWords(Math.floor(num)).trim() + ' Taka';
+}
 
 export default function InvoicesPage() {
   const [activeTab, setActiveTab] = useState<'sales' | 'purchases'>('sales');
@@ -18,9 +35,9 @@ export default function InvoicesPage() {
   const [selectedPurchaseInvoice, setSelectedPurchaseInvoice] = useState<any>(null);
 
   const printSaleRef = useRef(null);
-  const handlePrintSale = useReactToPrint({
-    contentRef: printSaleRef,
-  });
+  const handlePrintSale = () => {
+    downloadInvoicePDF('invoice-print-section', selectedSaleInvoice?.invoiceNo || 'Invoice');
+  };
 
   const handlePrintPurchase = () => {
     window.print();
@@ -181,69 +198,79 @@ export default function InvoicesPage() {
             <div className="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
               <h2 className="text-xl font-bold">Customer Invoice</h2>
               <div className="space-x-2">
-                <button onClick={handlePrintSale} className="px-4 py-2 bg-primary text-white rounded font-medium shadow">Print / PDF</button>
+                  <button onClick={handlePrintSale} className="px-4 py-2 bg-primary text-white rounded font-medium shadow hover:bg-primary/90 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    Download PDF
+                  </button>
                 <button onClick={() => setSelectedSaleInvoice(null)} className="px-4 py-2 border bg-white rounded font-medium">Close</button>
               </div>
             </div>
             
             <div className="p-8 overflow-y-auto bg-gray-200 flex justify-center">
-              <div ref={printSaleRef} className="p-10 text-black bg-white shadow-md relative" style={{ width: '210mm', minHeight: '297mm', fontFamily: 'sans-serif' }}>
+              <div id="invoice-print-section" className="p-10 text-black bg-white shadow-md relative flex flex-col" style={{ width: '210mm', minHeight: '297mm', fontFamily: 'sans-serif' }}>
                 {/* Header */}
-                <div className="flex justify-between items-start mb-10 border-b-2 border-primary pb-6">
-                  <div className="flex items-start gap-4">
+                <div className="flex justify-between items-start mb-6">
+                  <div className="flex flex-col items-start gap-2">
                     {selectedSaleInvoice.shop?.logo && (
-                      <img src={selectedSaleInvoice.shop.logo} alt="Shop Logo" className="max-w-[120px] max-h-[120px] object-contain" />
+                      <img src={selectedSaleInvoice.shop.logo} alt="Shop Logo" className="w-24 h-24 rounded border-2 border-primary object-contain p-1" />
                     )}
-                    <div>
-                      <h2 className="text-4xl font-bold text-primary mb-2 uppercase tracking-wide">{selectedSaleInvoice.shop?.name || 'Al-Amin POS'}</h2>
-                      <p className="text-gray-600">{selectedSaleInvoice.shop?.address || '123 Super Market, Dhaka, Bangladesh'}</p>
-                      <p className="text-gray-600">Phone: {selectedSaleInvoice.shop?.phone || '+880 1234 56789'}</p>
-                      {selectedSaleInvoice.shop?.phone2 && <p className="text-gray-600">Phone 2: {selectedSaleInvoice.shop.phone2}</p>}
-                      <p className="text-gray-600">Email: contact@alaminpos.com</p>
-                    </div>
+                    <h2 className="text-3xl font-bold text-primary uppercase tracking-wide">{selectedSaleInvoice.shop?.name || 'Al-Amin POS'}</h2>
                   </div>
-                  <div className="text-right">
-                    <h1 className="text-4xl font-bold text-gray-300 uppercase tracking-widest mb-2">Invoice</h1>
-                    <p className="text-sm font-bold text-gray-800 bg-gray-100 inline-block px-2 py-1 rounded mb-1">{selectedSaleInvoice.invoiceNo || 'INV-PENDING'}</p>
-                    <p className="text-sm font-semibold text-gray-700">Date: {new Date(selectedSaleInvoice.createdAt).toLocaleDateString('en-GB')}</p>
-                    <p className="text-sm font-semibold text-gray-700">Time: {new Date(selectedSaleInvoice.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })}</p>
+                  <div className="text-right text-sm text-gray-800 flex flex-col items-end">
+                    <p className="whitespace-pre-line">{selectedSaleInvoice.shop?.address || '123 Super Market, Dhaka, Bangladesh'}</p>
+                    <p className="font-bold text-primary mt-1">Phone: {selectedSaleInvoice.shop?.phone || '+880 1234 56789'}</p>
+                    {selectedSaleInvoice.shop?.phone2 && <p className="font-bold">Phone 2: {selectedSaleInvoice.shop.phone2}</p>}
+                    {selectedSaleInvoice?.shop?.email && <p>Email: {selectedSaleInvoice.shop.email}</p>}
+                  </div>
+                </div>
+
+                {/* Title Bar */}
+                <div className="flex justify-end mb-8 relative">
+                  <div className="absolute right-0 top-0 bottom-0 w-2/3 bg-primary/10 -z-10 rounded-l-full" style={{ transform: 'skewX(-20deg)', transformOrigin: 'top right' }}></div>
+                  <div className="absolute right-0 top-0 bottom-0 w-1/2 bg-primary/10 -z-10"></div>
+                  
+                  <div className="py-2 pr-4 pl-12">
+                    <h1 className="text-3xl font-bold text-primary">Invoice {selectedSaleInvoice.invoiceNo || 'INV-PENDING'}</h1>
                   </div>
                 </div>
 
                 {/* Customer Details */}
-                <div className="mb-10 bg-gray-50 p-4 rounded-lg border border-gray-200">
-                  <h3 className="text-lg font-bold text-primary border-b border-gray-300 pb-2 mb-3">Bill To:</h3>
+                <div className="mb-6 text-sm text-gray-800 border-l-4 border-primary pl-4">
+                  <h3 className="text-lg font-bold text-gray-700 mb-2">Bill To:</h3>
                   {selectedSaleInvoice.customer ? (
-                    <div className="grid grid-cols-2 gap-4">
-                      <div>
-                        <p className="font-semibold text-gray-800 text-lg">{selectedSaleInvoice.customer.name}</p>
-                        <p className="text-gray-600 mt-1">
-                          <span className="font-medium text-gray-700">Phone:</span> {selectedSaleInvoice.customer.phone}
-                        </p>
-                        {selectedSaleInvoice.customer.phone2 && (
-                          <p className="text-gray-600">
-                            <span className="font-medium text-gray-700">Alt Phone:</span> {selectedSaleInvoice.customer.phone2}
-                          </p>
-                        )}
-                      </div>
-                      <div>
-                        {selectedSaleInvoice.customer.address ? (
-                          <p className="text-gray-600">
-                            <span className="font-medium text-gray-700 block mb-1">Address:</span> 
-                            {selectedSaleInvoice.customer.address}
-                          </p>
-                        ) : (
-                          <p className="text-gray-500 italic">No address provided</p>
-                        )}
-                      </div>
-                    </div>
+                    <>
+                      <p className="font-bold text-lg">{selectedSaleInvoice.customer.name}</p>
+                      {selectedSaleInvoice.customer.address && <p>{selectedSaleInvoice.customer.address}</p>}
+                      <p>Phone: {selectedSaleInvoice.customer.phone}</p>
+                      {selectedSaleInvoice.customer.phone2 && <p>Alt Phone: {selectedSaleInvoice.customer.phone2}</p>}
+                    </>
                   ) : (
-                    <p className="font-semibold text-gray-800 text-lg">Walk-in Customer</p>
+                    <p className="font-bold text-lg">Walk-in Customer</p>
                   )}
                 </div>
 
+                {/* Meta Row */}
+                <div className="flex mb-8 text-sm text-gray-800 bg-gray-50 p-4 rounded border border-gray-200">
+                  <div className="w-1/4">
+                    <p className="font-bold mb-1 text-gray-600">Invoice Date</p>
+                    <p>{new Date(selectedSaleInvoice.createdAt).toLocaleDateString('en-GB')}</p>
+                  </div>
+                  <div className="w-1/4">
+                    <p className="font-bold mb-1 text-gray-600">Time</p>
+                    <p>{new Date(selectedSaleInvoice.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })}</p>
+                  </div>
+                  <div className="w-1/4">
+                    <p className="font-bold mb-1 text-gray-600">Source</p>
+                    <p>{selectedSaleInvoice.invoiceNo || '-'}</p>
+                  </div>
+                  <div className="w-1/4">
+                    <p className="font-bold mb-1 text-gray-600">Salesperson:</p>
+                    <p>{selectedSaleInvoice.seller?.name || 'Unknown'}</p>
+                  </div>
+                </div>
+
                 {/* Items Table */}
-                <table className="w-full mb-10 text-left border-collapse">
+                <table className="w-full mb-8 text-left border-collapse text-sm text-gray-800">
                   <thead>
                     <tr className="bg-primary text-primary-foreground">
                       <th className="py-3 px-4 font-semibold uppercase text-sm w-12 text-center">#</th>
@@ -257,7 +284,10 @@ export default function InvoicesPage() {
                     {selectedSaleInvoice.items?.map((item: any, index: number) => (
                       <tr key={item.id} className="border-b border-gray-200 hover:bg-gray-50">
                         <td className="py-3 px-4 text-gray-700 text-center">{index + 1}</td>
-                        <td className="py-3 px-4 font-medium text-gray-800">{item.customName || item.product?.name}</td>
+                        <td className="py-3 px-4 font-medium text-gray-800">
+                          {item.customName || item.product?.name}
+
+                        </td>
                         <td className="py-3 px-4 text-gray-700 text-center">{item.quantity}</td>
                         <td className="py-3 px-4 text-gray-700 text-right">৳ {item.unitPrice.toFixed(2)}</td>
                         <td className="py-3 px-4 text-gray-800 font-semibold text-right">৳ {item.total.toFixed(2)}</td>
@@ -266,46 +296,20 @@ export default function InvoicesPage() {
                   </tbody>
                 </table>
 
-                {/* Totals Section */}
-                <div className="flex justify-end mb-16">
-                  <div className="w-[60%] bg-gray-50 p-6 rounded-lg border border-gray-200">
-                    <div className="flex justify-between mb-3 text-gray-700">
-                      <span className="font-medium">Subtotal:</span>
-                      <span>৳ {selectedSaleInvoice.totalAmount.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between mb-3 text-gray-700">
-                      <span className="font-medium">Discount:</span>
-                      <span className="text-red-500">- ৳ {selectedSaleInvoice.discount.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between mb-3 text-gray-700">
-                      <span className="font-medium">VAT:</span>
-                      <span>+ ৳ {selectedSaleInvoice.vat.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between mt-4 pt-4 border-t border-gray-300">
-                      <span className="font-bold text-xl text-gray-900">Net Total:</span>
-                      <span className="font-bold text-xl text-primary">৳ {selectedSaleInvoice.netTotal.toFixed(2)}</span>
-                    </div>
+                {/* Bottom Section */}
+                <div className="flex justify-between items-start text-sm">
+                  {/* Left Notes */}
+                  <div className="w-1/2 text-gray-800 pr-4">
+                    <p className="mb-4">Payment Communication: <span className="font-bold">{selectedSaleInvoice.invoiceNo}</span></p>
                     
-                    <div className="flex justify-between mt-2 text-green-700">
-                      <span className="font-semibold">Total Paid Amount:</span>
-                      <span className="font-bold">৳ {selectedSaleInvoice.paid.toFixed(2)}</span>
-                    </div>
-                    
-                    {selectedSaleInvoice.due > 0 && (
-                      <div className="flex justify-between mt-2 text-red-600 border-b border-red-200 pb-2 mb-4">
-                        <span className="font-bold text-lg">Due Amount:</span>
-                        <span className="font-bold text-lg">৳ {selectedSaleInvoice.due.toFixed(2)}</span>
-                      </div>
-                    )}
-
                     {selectedSaleInvoice.payments && selectedSaleInvoice.payments.length > 0 && (
-                      <div className="mt-4">
+                      <div className="mt-4 mb-4">
                         <h4 className="font-bold text-gray-800 mb-2 border-b border-gray-200 pb-1">Payment History</h4>
                         <table className="w-full text-sm">
                           <tbody>
                             {selectedSaleInvoice.payments.map((pm: any) => (
                               <tr key={pm.id} className="border-b border-gray-100 last:border-0">
-                                <td className="py-1 text-gray-600">{new Date(pm.createdAt).toLocaleString()}</td>
+                                <td className="py-1 text-gray-600">{new Date(pm.createdAt).toLocaleDateString('en-GB')}</td>
                                 <td className="py-1 text-gray-600">{pm.paymentMethod}</td>
                                 <td className="py-1 text-right font-semibold text-green-600">৳ {pm.amount.toFixed(2)}</td>
                               </tr>
@@ -314,24 +318,58 @@ export default function InvoicesPage() {
                         </table>
                       </div>
                     )}
+                  </div>
 
-                    <div className="flex justify-between mt-4 text-sm text-gray-600 border-t border-gray-300 pt-3">
-                      <span className="font-medium">Seller:</span>
-                      <span className="font-bold">{selectedSaleInvoice.seller?.name || 'Unknown'}</span>
+                  {/* Right Totals */}
+                  <div className="w-[45%]">
+                    <div className="flex justify-between py-2 bg-gray-50 px-2 border-b border-white">
+                      <span>Subtotal</span>
+                      <span>৳ {selectedSaleInvoice.totalAmount.toFixed(2)}</span>
+                    </div>
+                    {selectedSaleInvoice.discount > 0 && (
+                      <div className="flex justify-between py-2 px-2 border-b border-white">
+                        <span>Discount</span>
+                        <span className="text-red-500">- ৳ {selectedSaleInvoice.discount.toFixed(2)}</span>
+                      </div>
+                    )}
+                    {selectedSaleInvoice.vat > 0 && (
+                      <div className="flex justify-between py-2 px-2 border-b border-white">
+                        <span>VAT</span>
+                        <span>+ ৳ {selectedSaleInvoice.vat.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between py-2 px-2 text-primary font-bold border-b border-gray-300 text-lg mt-2">
+                      <span>Net Total</span>
+                      <span>৳ {selectedSaleInvoice.netTotal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between py-2 px-2 border-b border-gray-300 text-green-700">
+                      <span className="font-semibold">Paid Amount</span>
+                      <span className="font-bold">৳ {selectedSaleInvoice.paid.toFixed(2)}</span>
+                    </div>
+                    {selectedSaleInvoice.due > 0 && (
+                      <div className="flex justify-between py-2 px-2 font-bold text-red-600">
+                        <span>Due Amount</span>
+                        <span>৳ {selectedSaleInvoice.due.toFixed(2)}</span>
+                      </div>
+                    )}
+                    
+                    <div className="mt-4 text-right">
+                      <p className="text-gray-800">Total amount in words:</p>
+                      <p className="text-gray-500 italic text-xs">{numberToWords(selectedSaleInvoice.netTotal)} Only</p>
                     </div>
                   </div>
                 </div>
 
-                {/* Footer & Policies */}
-                <div className="absolute bottom-10 left-10 right-10 pt-8 border-t-2 border-gray-200">
+                {/* Footer terms */}
+                <div className="mt-auto pt-8 border-t-2 border-gray-200 text-xs text-gray-800 pb-2">
                   <h4 className="font-bold text-gray-800 mb-2 uppercase text-sm tracking-wider">Terms & Conditions</h4>
-                  <ul className="list-disc list-inside text-xs text-gray-600 space-y-1">
+                  <ul className="list-disc list-inside space-y-1 text-gray-600">
                     <li>Goods sold are not returnable without a valid receipt.</li>
                     <li>Warranty claims (if applicable) must be accompanied by the original invoice.</li>
                     <li>Please check your items carefully before leaving the premises.</li>
-                    <li>Thank you for choosing Al-Amin POS! We appreciate your business.</li>
+                    <li>Thank you for choosing {selectedSaleInvoice.shop?.name || 'Al-Amin POS'}! We appreciate your business.</li>
                   </ul>
-                  <p className="text-center text-xs text-gray-400 mt-6">Powered by Antigravity IDE</p>
+                  <p className="text-center text-xs text-gray-400 mt-6">Powered by Al-amin POS</p>
                 </div>
               </div>
             </div>
@@ -353,7 +391,7 @@ export default function InvoicesPage() {
             
             <div className="p-8 overflow-y-auto text-black" id="print-section">
               <div className="text-center mb-8">
-                <h1 className="text-2xl font-bold">AL-AMIN POS</h1>
+                <h1 className="text-2xl font-bold">{selectedSaleInvoice?.shop?.name || 'AL-AMIN POS'}</h1>
                 <p className="text-gray-500">SUPPLIER PURCHASE INVOICE</p>
               </div>
               

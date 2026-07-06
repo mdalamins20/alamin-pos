@@ -5,6 +5,7 @@ import Sidebar from '../../components/Sidebar';
 import { useGetProductsQuery, useCreateProductMutation, useUpdateProductMutation, useDeleteProductMutation, useGetCategoriesQuery, useGetShopsQuery } from '../../store/apiSlice';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import toast from 'react-hot-toast';
 
 export default function InventoryPage() {
   const { data: products, isLoading } = useGetProductsQuery({});
@@ -30,7 +31,11 @@ export default function InventoryPage() {
     stock: '',
     categoryId: '1',
     brandId: '1',
-    shopId: ''
+    shopId: '',
+    colorVariant: '',
+    sizeVariant: '',
+    woodType: '',
+    fabricType: ''
   });
 
   const filteredProducts = products?.filter((p: any) => {
@@ -51,13 +56,17 @@ export default function InventoryPage() {
         stock: parseInt(newProduct.stock) || 0,
         categoryId: parseInt(newProduct.categoryId),
         brandId: parseInt(newProduct.brandId),
-        shopId: newProduct.shopId ? parseInt(newProduct.shopId) : undefined
+        shopId: newProduct.shopId ? parseInt(newProduct.shopId) : undefined,
+        colorVariant: newProduct.colorVariant,
+        sizeVariant: newProduct.sizeVariant,
+        woodType: newProduct.woodType,
+        fabricType: newProduct.fabricType
       }).unwrap();
       setShowAddModal(false);
-      setNewProduct({ name: '', minPrice: '', purchasePrice: '', sellingPrice: '', maxPrice: '', stock: '', categoryId: '1', brandId: '1', shopId: '' });
+      setNewProduct({ name: '', minPrice: '', purchasePrice: '', sellingPrice: '', maxPrice: '', stock: '', categoryId: '1', brandId: '1', shopId: '', colorVariant: '', sizeVariant: '', woodType: '', fabricType: '' });
     } catch (err) {
       console.error('Failed to create product:', err);
-      alert('Failed to add product. Make sure Category and Brand exist.');
+      toast.error('Failed to add product. Make sure Category and Brand exist.');
     }
   };
 
@@ -72,7 +81,11 @@ export default function InventoryPage() {
       stock: product.stock?.toString() || '0',
       categoryId: product.categoryId?.toString() || '1',
       brandId: product.brandId?.toString() || '1',
-      shopId: product.shopId?.toString() || ''
+      shopId: product.shopId?.toString() || '',
+      colorVariant: product.colorVariant || '',
+      sizeVariant: product.sizeVariant || '',
+      woodType: product.woodType || '',
+      fabricType: product.fabricType || ''
     });
     setShowEditModal(true);
   };
@@ -90,14 +103,18 @@ export default function InventoryPage() {
         stock: parseInt(editingProduct.stock) || 0,
         categoryId: parseInt(editingProduct.categoryId) || 1,
         brandId: parseInt(editingProduct.brandId) || 1,
-        shopId: editingProduct.shopId ? parseInt(editingProduct.shopId) : undefined
+        shopId: editingProduct.shopId ? parseInt(editingProduct.shopId) : undefined,
+        colorVariant: editingProduct.colorVariant,
+        sizeVariant: editingProduct.sizeVariant,
+        woodType: editingProduct.woodType,
+        fabricType: editingProduct.fabricType
       }).unwrap();
       setShowEditModal(false);
       setEditingProduct(null);
     } catch (err: any) {
       console.warn('Failed to update product:', err);
       const errorMsg = err?.data?.message || 'Failed to update product.';
-      alert(errorMsg);
+      toast.error(errorMsg);
     }
   };
 
@@ -110,9 +127,10 @@ export default function InventoryPage() {
       try {
         await deleteProduct(deleteConfirmId).unwrap();
         setDeleteConfirmId(null);
-      } catch (err) {
-        console.error('Failed to delete product:', err);
-        alert('Failed to delete product. It might be linked to existing sales.');
+      } catch (err: any) {
+        console.warn('Failed to delete product:', err);
+        const errMsg = err?.data?.message || 'Failed to delete product. It might be linked to existing sales.';
+        toast.error(errMsg);
         setDeleteConfirmId(null);
       }
     }
@@ -134,6 +152,8 @@ export default function InventoryPage() {
       setNewProduct({ ...newProduct, minPrice: val, purchasePrice: cost, sellingPrice: sell, maxPrice: maxP });
     }
   };
+
+
 
   return (
     <div className="flex h-screen w-full bg-background">
@@ -204,6 +224,22 @@ export default function InventoryPage() {
                           <option key={s.id} value={s.id}>{s.name}</option>
                         ))}
                       </select>
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Color</label>
+                      <Input value={newProduct.colorVariant} onChange={e => setNewProduct({...newProduct, colorVariant: e.target.value})} placeholder="e.g. Red, Black" />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Size</label>
+                      <Input value={newProduct.sizeVariant} onChange={e => setNewProduct({...newProduct, sizeVariant: e.target.value})} placeholder="e.g. L, XL, 5x7" />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Wood Type</label>
+                      <Input value={newProduct.woodType} onChange={e => setNewProduct({...newProduct, woodType: e.target.value})} placeholder="e.g. Segun, Mehogoni" />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Fabric Type</label>
+                      <Input value={newProduct.fabricType} onChange={e => setNewProduct({...newProduct, fabricType: e.target.value})} placeholder="e.g. Velvet, Cotton" />
                     </div>
                   </div>
                   <div>
@@ -276,6 +312,22 @@ export default function InventoryPage() {
                         ))}
                       </select>
                     </div>
+                    <div>
+                      <label className="text-sm font-medium">Color</label>
+                      <Input value={editingProduct.colorVariant} onChange={e => setEditingProduct({...editingProduct, colorVariant: e.target.value})} placeholder="e.g. Red, Black" />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Size</label>
+                      <Input value={editingProduct.sizeVariant} onChange={e => setEditingProduct({...editingProduct, sizeVariant: e.target.value})} placeholder="e.g. L, XL, 5x7" />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Wood Type</label>
+                      <Input value={editingProduct.woodType} onChange={e => setEditingProduct({...editingProduct, woodType: e.target.value})} placeholder="e.g. Segun, Mehogoni" />
+                    </div>
+                    <div>
+                      <label className="text-sm font-medium">Fabric Type</label>
+                      <Input value={editingProduct.fabricType} onChange={e => setEditingProduct({...editingProduct, fabricType: e.target.value})} placeholder="e.g. Velvet, Cotton" />
+                    </div>
                   </div>
                   <div>
                     <label className="text-sm font-medium">Stock</label>
@@ -307,6 +359,8 @@ export default function InventoryPage() {
             </Card>
           </div>
         )}
+
+
         
         <Card>
           <CardHeader>
@@ -367,6 +421,7 @@ export default function InventoryPage() {
                       </td>
                       <td className="py-2 space-x-2">
                         <button onClick={() => handleEditClick(p)} className="text-primary text-sm hover:underline">Edit</button>
+
                         <button onClick={() => handleDeleteClick(p.id)} className="text-destructive text-sm hover:underline ml-2">Delete</button>
                       </td>
                     </tr>

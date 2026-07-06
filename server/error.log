@@ -1,0 +1,330 @@
+2026-07-06T18:27:46.587Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:47.753Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:47.878Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:48.045Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:48.221Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:49.895Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:50.087Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:50.232Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:50.419Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:50.577Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:50.780Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:50.917Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:51.132Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:51.284Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:51.470Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:51.646Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:51.829Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:52.058Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:52.247Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:52.381Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:27:52.573Z: Insufficient stock for product: Furniture Item 57
+BadRequestException: Insufficient stock for product: Furniture Item 57
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:44.693Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:46.225Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:46.566Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:46.774Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:46.949Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:49.707Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:50.393Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:50.880Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:51.041Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:51.254Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:51.433Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:51.589Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:52.193Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:52.468Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:28:52.690Z: Insufficient stock for product: Furniture Item 2
+BadRequestException: Insufficient stock for product: Furniture Item 2
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:06.823Z: Insufficient stock for product: Furniture Item 6
+BadRequestException: Insufficient stock for product: Furniture Item 6
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:07.025Z: Insufficient stock for product: Furniture Item 6
+BadRequestException: Insufficient stock for product: Furniture Item 6
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:07.222Z: Insufficient stock for product: Furniture Item 6
+BadRequestException: Insufficient stock for product: Furniture Item 6
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:07.375Z: Insufficient stock for product: Furniture Item 6
+BadRequestException: Insufficient stock for product: Furniture Item 6
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:07.557Z: Insufficient stock for product: Furniture Item 6
+BadRequestException: Insufficient stock for product: Furniture Item 6
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:07.742Z: Insufficient stock for product: Furniture Item 6
+BadRequestException: Insufficient stock for product: Furniture Item 6
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:07.925Z: Insufficient stock for product: Furniture Item 6
+BadRequestException: Insufficient stock for product: Furniture Item 6
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:19.937Z: Insufficient stock for product: Furniture Item 84
+BadRequestException: Insufficient stock for product: Furniture Item 84
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:20.367Z: Insufficient stock for product: Furniture Item 84
+BadRequestException: Insufficient stock for product: Furniture Item 84
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:20.396Z: Insufficient stock for product: Furniture Item 84
+BadRequestException: Insufficient stock for product: Furniture Item 84
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:20.888Z: Insufficient stock for product: Furniture Item 84
+BadRequestException: Insufficient stock for product: Furniture Item 84
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:20.948Z: Insufficient stock for product: Furniture Item 84
+BadRequestException: Insufficient stock for product: Furniture Item 84
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:22.635Z: Insufficient stock for product: Furniture Item 84
+BadRequestException: Insufficient stock for product: Furniture Item 84
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:34.389Z: Insufficient stock for product: Furniture Item 87
+BadRequestException: Insufficient stock for product: Furniture Item 87
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:34.595Z: Insufficient stock for product: Furniture Item 87
+BadRequestException: Insufficient stock for product: Furniture Item 87
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:34.771Z: Insufficient stock for product: Furniture Item 87
+BadRequestException: Insufficient stock for product: Furniture Item 87
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:34.927Z: Insufficient stock for product: Furniture Item 87
+BadRequestException: Insufficient stock for product: Furniture Item 87
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:35.501Z: Insufficient stock for product: Furniture Item 87
+BadRequestException: Insufficient stock for product: Furniture Item 87
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)
+2026-07-06T18:35:35.569Z: Insufficient stock for product: Furniture Item 87
+BadRequestException: Insufficient stock for product: Furniture Item 87
+    at <anonymous> (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:34:23)
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    at async Proxy._transactionWithCallback (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/node_modules/@prisma/client/src/runtime/getPrismaClient.ts:810:18)
+    at async SalesService.create (/mnt/222b2f9f-28b4-4c2c-840b-afd6170ac94b/Al-amin POS/server/src/sales/sales.service.ts:27:14)

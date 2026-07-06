@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Sidebar from '../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import toast from 'react-hot-toast';
 import { 
   useGetPurchasesQuery, 
   useGetSuppliersQuery, 
@@ -47,7 +48,7 @@ export default function PurchasesPage() {
       setShowAddSupplierModal(false);
       setNewSupplier({ name: '', phone: '', address: '' });
     } catch (err) {
-      alert('Failed to add supplier');
+      toast.error('Failed to add supplier');
     }
   };
 
@@ -84,7 +85,7 @@ export default function PurchasesPage() {
   const handleCreatePurchase = async (e: React.FormEvent) => {
     e.preventDefault();
     if (purchaseItems.length === 0) {
-      alert('Please add at least one item to the purchase.');
+      toast.error('Please add at least one item to the purchase.');
       return;
     }
     
@@ -105,7 +106,7 @@ export default function PurchasesPage() {
       setPurchaseForm({ supplierId: '', paid: '' });
       setPurchaseItems([]);
     } catch (err) {
-      alert('Failed to create purchase');
+      toast.error('Failed to create purchase');
     }
   };
 
@@ -115,7 +116,7 @@ export default function PurchasesPage() {
     
     const amount = parseFloat(payAmount);
     if (amount <= 0 || amount > selectedPurchase.due) {
-      alert('Invalid amount! Must be greater than 0 and less than or equal to the due balance.');
+      toast.error('Invalid amount! Must be greater than 0 and less than or equal to the due balance.');
       return;
     }
 
@@ -136,7 +137,7 @@ export default function PurchasesPage() {
       setShowInvoice(true);
     } catch (err) {
       console.error(err);
-      alert('Failed to record payment.');
+      toast.error('Failed to record payment.');
     }
   };
 
@@ -496,7 +497,7 @@ export default function PurchasesPage() {
               
               <div className="p-8 overflow-y-auto text-black" id="print-section">
                 <div className="text-center mb-8">
-                  <h1 className="text-2xl font-bold">AL-AMIN POS</h1>
+                  <h1 className="text-2xl font-bold">{paidPurchaseRecord?.shop?.name || 'AL-AMIN POS'}</h1>
                   <p className="text-gray-500">SUPPLIER PAYMENT RECEIPT</p>
                 </div>
                 

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { useGetUsersQuery, useGetRolesQuery, useGetShopsQuery, useCreateUserMutation, useUpdateUserMutation, useDeleteUserMutation, useGetAuthProfileQuery } from '../../store/apiSlice';
+import toast from 'react-hot-toast';
 
 const PAGES = [
   'Dashboard', 'POS', 'Sales Orders', 'Customer Dues', 
@@ -110,7 +111,7 @@ export default function UsersPage() {
       }
       handleCloseModal();
     } catch (err: any) {
-      alert(err?.data?.message || 'Failed to save user');
+      toast.error(err?.data?.message || 'Failed to save user');
     }
   };
 
@@ -119,7 +120,7 @@ export default function UsersPage() {
       try {
         await deleteUser(id).unwrap();
       } catch (err) {
-        alert('Failed to delete user');
+        toast.error('Failed to delete user');
       }
     }
   };

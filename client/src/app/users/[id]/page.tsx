@@ -5,10 +5,11 @@ import { useParams, useRouter } from 'next/navigation';
 import Sidebar from '../../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/card';
 import { useGetUserQuery, useGetUserSalesQuery, useSetUserTargetMutation } from '../../../store/apiSlice';
-import { useReactToPrint } from 'react-to-print';
+import { downloadInvoicePDF } from '../../../utils/pdfGenerator';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, ReferenceLine } from 'recharts';
 import { ArrowLeft, Target, TrendingUp, Calendar, Filter, Edit } from 'lucide-react';
 import Link from 'next/link';
+import toast from 'react-hot-toast';
 
 export default function UserPerformancePage() {
   const params = useParams();
@@ -30,7 +31,9 @@ export default function UserPerformancePage() {
   const [editTargetAmount, setEditTargetAmount] = useState<string>('');
 
   const printRef = useRef(null);
-  const handlePrint = useReactToPrint({ contentRef: printRef });
+  const handlePrint = () => {
+    downloadInvoicePDF('user-invoice-print-section', selectedInvoice?.invoiceNo || 'Invoice');
+  };
 
   const salesTarget = user?.salesTarget || 0;
 
@@ -288,63 +291,112 @@ export default function UserPerformancePage() {
             <div className="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
               <h2 className="text-xl font-bold">Sale Invoice</h2>
               <div className="space-x-2">
-                <button onClick={handlePrint} className="px-4 py-2 bg-primary text-white rounded font-medium shadow">Print / PDF</button>
+                <button onClick={handlePrint} className="px-4 py-2 bg-primary text-white rounded font-medium shadow hover:bg-primary/90 flex items-center gap-2 inline-flex">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                  Download PDF
+                </button>
                 <button onClick={() => setSelectedInvoice(null)} className="px-4 py-2 border bg-white rounded font-medium">Close</button>
               </div>
             </div>
             
             <div className="p-8 overflow-y-auto bg-gray-200 flex justify-center">
-              <div ref={printRef} className="p-10 text-black bg-white shadow-md relative" style={{ width: '210mm', minHeight: '297mm', fontFamily: 'sans-serif' }}>
-                <div className="flex justify-between items-start mb-10 border-b-2 border-primary pb-6">
-                  <div className="flex items-start gap-4">
+              <div id="user-invoice-print-section" className="p-10 text-black bg-white shadow-md relative flex flex-col" style={{ width: '210mm', minHeight: '297mm', fontFamily: 'sans-serif' }}>
+                {/* Header */}
+                <div className="flex justify-between items-start mb-6">
+                  <div className="flex flex-col items-start gap-2">
                     {selectedInvoice.shop?.logo && (
-                      <img src={selectedInvoice.shop.logo} alt="Shop Logo" className="max-w-[120px] max-h-[120px] object-contain" />
+                      <img src={selectedInvoice.shop.logo} alt="Shop Logo" className="w-24 h-24 rounded border-2 border-primary object-contain p-1" />
                     )}
-                    <div>
-                      <h2 className="text-4xl font-bold text-primary mb-2 uppercase tracking-wide">{selectedInvoice.shop?.name || 'Al-Amin POS'}</h2>
-                      <p className="text-gray-600">{selectedInvoice.shop?.address}</p>
-                      <p className="text-gray-600">Phone: {selectedInvoice.shop?.phone}</p>
-                    </div>
+                    <h2 className="text-3xl font-bold text-primary uppercase tracking-wide">{selectedInvoice.shop?.name || 'Al-Amin POS'}</h2>
                   </div>
-                  <div className="text-right">
-                    <h1 className="text-4xl font-bold text-gray-300 uppercase tracking-widest mb-2">Invoice</h1>
-                    <p className="text-sm font-bold text-gray-800 bg-gray-100 inline-block px-2 py-1 rounded mb-1">{selectedInvoice.invoiceNo}</p>
-                    <p className="text-sm font-semibold text-gray-700">Date: {new Date(selectedInvoice.createdAt).toLocaleDateString()}</p>
+                  <div className="text-right text-sm text-gray-800 flex flex-col items-end">
+                    <p className="whitespace-pre-line">{selectedInvoice.shop?.address}</p>
+                    <p className="font-bold text-primary mt-1">Phone: {selectedInvoice.shop?.phone}</p>
                   </div>
                 </div>
 
-                <table className="w-full mb-10 text-left border-collapse">
+                {/* Title Bar */}
+                <div className="flex justify-end mb-8 relative">
+                  <div className="absolute right-0 top-0 bottom-0 w-2/3 bg-primary/10 -z-10 rounded-l-full" style={{ transform: 'skewX(-20deg)', transformOrigin: 'top right' }}></div>
+                  <div className="absolute right-0 top-0 bottom-0 w-1/2 bg-primary/10 -z-10"></div>
+                  
+                  <div className="py-2 pr-4 pl-12">
+                    <h1 className="text-3xl font-bold text-primary">Invoice {selectedInvoice.invoiceNo}</h1>
+                  </div>
+                </div>
+
+                {/* Meta Row */}
+                <div className="flex mb-8 text-sm text-gray-800 bg-gray-50 p-4 rounded border border-gray-200">
+                  <div className="w-1/4">
+                    <p className="font-bold mb-1 text-gray-600">Invoice Date</p>
+                    <p>{new Date(selectedInvoice.createdAt).toLocaleDateString('en-GB')}</p>
+                  </div>
+                  <div className="w-1/4">
+                    <p className="font-bold mb-1 text-gray-600">Time</p>
+                    <p>{new Date(selectedInvoice.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })}</p>
+                  </div>
+                  <div className="w-1/4">
+                    <p className="font-bold mb-1 text-gray-600">Source</p>
+                    <p>{selectedInvoice.invoiceNo}</p>
+                  </div>
+                  <div className="w-1/4">
+                    <p className="font-bold mb-1 text-gray-600">Salesperson:</p>
+                    <p>{selectedInvoice.seller?.name || 'Unknown'}</p>
+                  </div>
+                </div>
+
+                <table className="w-full mb-8 text-left border-collapse text-sm text-gray-800">
                   <thead>
                     <tr className="bg-primary text-primary-foreground">
-                      <th className="py-3 px-4 font-semibold uppercase text-sm">Item</th>
-                      <th className="py-3 px-4 font-semibold uppercase text-sm text-center">Qty</th>
-                      <th className="py-3 px-4 font-semibold uppercase text-sm text-right">Price</th>
-                      <th className="py-3 px-4 font-semibold uppercase text-sm text-right">Total</th>
+                      <th className="py-3 px-4 font-semibold uppercase text-sm w-12 text-center">#</th>
+                      <th className="py-3 px-4 font-semibold uppercase text-sm">Item Description</th>
+                      <th className="py-3 px-4 font-semibold uppercase text-sm text-center w-24">Qty</th>
+                      <th className="py-3 px-4 font-semibold uppercase text-sm text-right w-32">Unit Price</th>
+                      <th className="py-3 px-4 font-semibold uppercase text-sm text-right w-32">Total</th>
                     </tr>
                   </thead>
                   <tbody>
                     {selectedInvoice.items?.map((item: any, idx: number) => (
-                      <tr key={idx} className="border-b">
-                        <td className="py-3 px-4 font-medium">{item.product?.name || item.customName}</td>
-                        <td className="py-3 px-4 text-center">{item.quantity}</td>
-                        <td className="py-3 px-4 text-right">৳ {item.unitPrice.toFixed(2)}</td>
-                        <td className="py-3 px-4 text-right font-semibold">৳ {item.total.toFixed(2)}</td>
+                      <tr key={idx} className="border-b border-gray-200 hover:bg-gray-50">
+                        <td className="py-3 px-4 text-gray-700 text-center">{idx + 1}</td>
+                        <td className="py-3 px-4 font-medium text-gray-800">
+                          {item.product?.name || item.customName}
+
+                        </td>
+                        <td className="py-3 px-4 text-gray-700 text-center">{item.quantity}</td>
+                        <td className="py-3 px-4 text-gray-700 text-right">৳ {item.unitPrice.toFixed(2)}</td>
+                        <td className="py-3 px-4 text-gray-800 font-semibold text-right">৳ {item.total.toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
 
-                <div className="flex justify-end mb-16">
-                  <div className="w-[60%] bg-gray-50 p-6 rounded-lg border">
-                    <div className="flex justify-between mt-4 pt-4 border-t border-gray-300">
-                      <span className="font-bold text-xl text-gray-900">Net Total:</span>
-                      <span className="font-bold text-xl text-primary">৳ {selectedInvoice.netTotal.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between mt-4 text-sm text-gray-600 border-t pt-3">
-                      <span className="font-medium">Seller:</span>
-                      <span className="font-bold">{selectedInvoice.seller?.name}</span>
+                {/* Bottom Section */}
+                <div className="flex justify-between items-start text-sm">
+                  {/* Left Notes */}
+                  <div className="w-1/2 text-gray-800 pr-4">
+                    <p className="mb-4">Payment Communication: <span className="font-bold">{selectedInvoice.invoiceNo}</span></p>
+                  </div>
+
+                  {/* Right Totals */}
+                  <div className="w-[45%]">
+                    <div className="flex justify-between py-2 px-2 text-primary font-bold border-b border-gray-300 text-lg mt-2">
+                      <span>Net Total</span>
+                      <span>৳ {selectedInvoice.netTotal.toFixed(2)}</span>
                     </div>
                   </div>
+                </div>
+
+                {/* Footer terms */}
+                <div className="mt-auto pt-8 border-t-2 border-gray-200 text-xs text-gray-800 pb-2">
+                  <h4 className="font-bold text-gray-800 mb-2 uppercase text-sm tracking-wider">Terms & Conditions</h4>
+                  <ul className="list-disc list-inside space-y-1 text-gray-600">
+                    <li>Goods sold are not returnable without a valid receipt.</li>
+                    <li>Warranty claims (if applicable) must be accompanied by the original invoice.</li>
+                    <li>Please check your items carefully before leaving the premises.</li>
+                    <li>Thank you for choosing {selectedInvoice.shop?.name || 'Al-Amin POS'}! We appreciate your business.</li>
+                  </ul>
+                  <p className="text-center text-xs text-gray-400 mt-6">Powered by Al-amin POS</p>
                 </div>
               </div>
             </div>
@@ -412,7 +464,7 @@ export default function UserPerformancePage() {
                     }).unwrap();
                     setIsEditTargetModalOpen(false);
                   } catch (e) {
-                    alert('Failed to set target');
+                    toast.error('Failed to set target');
                   }
                 }}
                 className="px-4 py-2 bg-primary text-primary-foreground rounded-md hover:bg-primary/90 font-bold"

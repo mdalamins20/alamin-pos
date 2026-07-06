@@ -2,13 +2,14 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
-import { useReactToPrint } from 'react-to-print';
+import { downloadInvoicePDF } from '../../utils/pdfGenerator';
 import Sidebar from '../../components/Sidebar';
 import { Input } from '../../components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { RootState } from '../../store';
 import { addToCart, removeFromCart, updateCartItemPrice, clearCart, setDiscount, setVat, holdSale, restoreHoldSale } from '../../store/posSlice';
 import { useLazyGetProductByBarcodeQuery, useCreateSaleMutation, useGetProductsQuery, useGetCustomersQuery, useCreateCustomerMutation, useGetShopsQuery, useGetAuthProfileQuery, useGetPaymentMethodsQuery } from '../../store/apiSlice';
+import toast from 'react-hot-toast';
 
 export default function POSPage() {
   const dispatch = useDispatch();
@@ -63,13 +64,13 @@ export default function POSPage() {
     c.name.toLowerCase().includes(customerSearchText.toLowerCase()) || 
     c.phone.includes(customerSearchText)
   );
-  const [triggerProductQuery] = useLazyGetProductByBarcodeQuery();
+// Removed triggerProductQuery
   const [createSale] = useCreateSaleMutation();
 
   const printRef = useRef(null);
-  const handlePrint = useReactToPrint({
-    contentRef: printRef,
-  });
+  const handlePrint = () => {
+    downloadInvoicePDF('pos-invoice-print-section', invoiceData?.invoiceNo || 'Invoice');
+  };
 
   const subTotal = cart.reduce((acc, item) => acc + item.price * item.quantity, 0);
   const total = subTotal - discount + vat;
@@ -78,7 +79,7 @@ export default function POSPage() {
 
   const handleBarcodeScan = async (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && barcode) {
-      const { data } = await triggerProductQuery(barcode);
+      const data = products?.find((p: any) => p.id.toString() === barcode || p.name.toLowerCase() === barcode.toLowerCase());
       if (data && data.stock > 0) {
         dispatch(addToCart({
           id: data.id,
@@ -91,15 +92,24 @@ export default function POSPage() {
           stock: data.stock || 0,
         }));
       } else if (data && data.stock <= 0) {
-        alert('This product is out of stock (Quantity is 0). It cannot be sold.');
+        toast.error('This product is out of stock (Quantity is 0). It cannot be sold.');
       } else {
-        alert('Product not found!');
+        toast.error('Product not found!');
       }
       setBarcode('');
     }
   };
 
   const handleCheckout = async () => {
+    if (!selectedCustomerId) {
+      toast.error('Please select a customer first or add a new customer!');
+      return;
+    }
+    if (cart.length === 0) {
+      toast.error('No products selected! Please add products to the cart.');
+      return;
+    }
+
     try {
       const response = await createSale({
         customerId: selectedCustomerId,
@@ -120,13 +130,13 @@ export default function POSPage() {
       
       setInvoiceData(response);
       
-      setTimeout(() => {
-        handlePrint();
+      setTimeout(async () => {
+        await downloadInvoicePDF('pos-invoice-print-section', response.invoiceNo || 'Invoice');
         dispatch(clearCart());
         setPaidInput('');
-      }, 300);
-    } catch (err) {
-      alert('Checkout failed!');
+      }, 500);
+    } catch (err: any) {
+      toast.error(err?.data?.message || 'Checkout failed!');
     }
   };
 
@@ -135,13 +145,13 @@ export default function POSPage() {
     if (isNaN(newPrice)) return;
 
     if (newPrice < minPrice) {
-      alert(`Price cannot be lower than minimum price: ৳ ${minPrice}`);
+      toast.error(`Price cannot be lower than minimum price: ৳ ${minPrice}`);
       dispatch(updateCartItemPrice({ id, price: minPrice }));
       return;
     }
     
     if (maxPrice > 0 && newPrice > maxPrice) {
-      alert(`Price cannot be higher than maximum price: ৳ ${maxPrice}`);
+      toast.error(`Price cannot be higher than maximum price: ৳ ${maxPrice}`);
       dispatch(updateCartItemPrice({ id, price: maxPrice }));
       return;
     }
@@ -152,10 +162,10 @@ export default function POSPage() {
   return (
     <div className="flex h-screen w-full bg-background">
       <Sidebar />
-      <div className="flex flex-1 gap-6 p-8 overflow-y-auto">
-        <div className="flex-1 space-y-6">
-          <h1 className="text-3xl font-bold text-foreground">Point of Sale (POS)</h1>
-          <Card>
+      <div className="flex flex-1 gap-6 p-8 overflow-hidden">
+        <div className="flex-1 flex flex-col overflow-hidden">
+          <h1 className="text-3xl font-bold text-foreground mb-6 shrink-0">Point of Sale (POS)</h1>
+          <Card className="shrink-0 mb-6">
             <CardContent className="p-4">
               <Input 
                 placeholder="Scan Barcode & Press Enter..." 
@@ -165,7 +175,7 @@ export default function POSPage() {
                 autoFocus
                 className="mb-4"
               />
-              <div className="space-y-4 max-h-[500px] overflow-y-auto">
+              <div className="space-y-4 max-h-[35vh] overflow-y-auto">
                 {cart.length === 0 ? (
                   <p className="text-muted-foreground text-center py-8">Cart is empty</p>
                 ) : (
@@ -193,12 +203,12 @@ export default function POSPage() {
             </CardContent>
           </Card>
 
-          <Card className="mt-6">
-            <CardHeader>
+          <Card className="flex-1 flex flex-col min-h-0">
+            <CardHeader className="shrink-0">
               <CardTitle>Quick Add Products</CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-h-[300px] overflow-y-auto">
+            <CardContent className="flex-1 overflow-y-auto p-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {products?.filter((p: any) => p.stock > 0).map((p: any) => (
                   <div 
                     key={p.id}  
@@ -224,7 +234,7 @@ export default function POSPage() {
           </Card>
         </div>
         
-        <div className="w-[400px]">
+        <div className="w-[400px] overflow-y-auto h-full pr-2">
           <Card>
             <CardHeader>
               <CardTitle>Checkout Summary</CardTitle>
@@ -377,63 +387,69 @@ export default function POSPage() {
       
       {/* Hidden print template - Full A4 Invoice Design */}
       <div className="hidden">
-        <div ref={printRef} className="p-10 mx-auto text-black bg-white" style={{ width: '210mm', minHeight: '297mm', fontFamily: 'sans-serif' }}>
+        <div id="pos-invoice-print-section" className="p-10 mx-auto text-black bg-white flex flex-col" style={{ width: '210mm', minHeight: '297mm', fontFamily: 'sans-serif' }}>
           {/* Header */}
-          <div className="flex justify-between items-start mb-10 border-b-2 border-primary pb-6">
-            <div className="flex items-start gap-4">
+          <div className="flex justify-between items-start mb-6">
+            <div className="flex flex-col items-start gap-2">
               {activeShop?.logo && (
-                <img src={activeShop.logo} alt="Shop Logo" className="max-w-[120px] max-h-[120px] object-contain" />
+                <img src={activeShop.logo} alt="Shop Logo" className="w-24 h-24 rounded border-2 border-primary object-contain p-1" />
               )}
-              <div>
-                <h2 className="text-4xl font-bold text-primary mb-2 uppercase tracking-wide">{activeShop?.name || 'Al-Amin POS'}</h2>
-                <p className="text-gray-600">{activeShop?.address || '123 Super Market, Dhaka, Bangladesh'}</p>
-                <p className="text-gray-600">Phone: {activeShop?.phone || '+880 1234 56789'}</p>
-                {activeShop?.phone2 && <p className="text-gray-600">Phone 2: {activeShop.phone2}</p>}
-                <p className="text-gray-600">Email: contact@alaminpos.com</p>
-              </div>
+              <h2 className="text-3xl font-bold text-primary uppercase tracking-wide">{activeShop?.name || 'Al-Amin POS'}</h2>
             </div>
-            <div className="text-right">
-              <h1 className="text-4xl font-bold text-gray-300 uppercase tracking-widest mb-2">Invoice</h1>
-              <p className="text-sm font-bold text-gray-800 bg-gray-100 inline-block px-2 py-1 rounded mb-1">{invoiceData?.invoiceNo || 'INV-PENDING'}</p>
-              <p className="text-sm font-semibold text-gray-700">Date: {new Date().toLocaleDateString('en-GB')}</p>
-              <p className="text-sm font-semibold text-gray-700">Time: {new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })}</p>
+            <div className="text-right text-sm text-gray-800 flex flex-col items-end">
+              <p className="whitespace-pre-line">{activeShop?.address || '123 Super Market, Dhaka, Bangladesh'}</p>
+              <p className="font-bold text-primary mt-1">Phone: {activeShop?.phone || '+880 1234 56789'}</p>
+              {activeShop?.phone2 && <p className="font-bold">Phone 2: {activeShop.phone2}</p>}
+              {activeShop?.email && <p>Email: {activeShop.email}</p>}
+            </div>
+          </div>
+
+          {/* Title Bar */}
+          <div className="flex justify-end mb-8 relative">
+            <div className="absolute right-0 top-0 bottom-0 w-2/3 bg-primary/10 -z-10 rounded-l-full" style={{ transform: 'skewX(-20deg)', transformOrigin: 'top right' }}></div>
+            <div className="absolute right-0 top-0 bottom-0 w-1/2 bg-primary/10 -z-10"></div>
+            
+            <div className="py-2 pr-4 pl-12">
+              <h1 className="text-3xl font-bold text-primary">Invoice {invoiceData?.invoiceNo || 'INV-PENDING'}</h1>
             </div>
           </div>
 
           {/* Customer Details */}
-          <div className="mb-10 bg-gray-50 p-4 rounded-lg border border-gray-200">
-            <h3 className="text-lg font-bold text-primary border-b border-gray-300 pb-2 mb-3">Bill To:</h3>
+          <div className="mb-6 text-sm text-gray-800 border-l-4 border-primary pl-4">
+            <h3 className="text-lg font-bold text-gray-700 mb-2">Bill To:</h3>
             {selectedCustomerId ? (
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <p className="font-semibold text-gray-800 text-lg">{customers?.find((c: any) => c.id === selectedCustomerId)?.name}</p>
-                  <p className="text-gray-600 mt-1">
-                    <span className="font-medium text-gray-700">Phone:</span> {customers?.find((c: any) => c.id === selectedCustomerId)?.phone}
-                  </p>
-                  {customers?.find((c: any) => c.id === selectedCustomerId)?.phone2 && (
-                    <p className="text-gray-600">
-                      <span className="font-medium text-gray-700">Alt Phone:</span> {customers?.find((c: any) => c.id === selectedCustomerId)?.phone2}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  {customers?.find((c: any) => c.id === selectedCustomerId)?.address ? (
-                    <p className="text-gray-600">
-                      <span className="font-medium text-gray-700 block mb-1">Address:</span> 
-                      {customers?.find((c: any) => c.id === selectedCustomerId)?.address}
-                    </p>
-                  ) : (
-                    <p className="text-gray-500 italic">No address provided</p>
-                  )}
-                </div>
-              </div>
+              <>
+                <p className="font-bold text-lg">{customers?.find((c: any) => c.id === selectedCustomerId)?.name}</p>
+                {customers?.find((c: any) => c.id === selectedCustomerId)?.address && <p>{customers?.find((c: any) => c.id === selectedCustomerId)?.address}</p>}
+                <p>Phone: {customers?.find((c: any) => c.id === selectedCustomerId)?.phone}</p>
+                {customers?.find((c: any) => c.id === selectedCustomerId)?.phone2 && <p>Alt Phone: {customers?.find((c: any) => c.id === selectedCustomerId)?.phone2}</p>}
+              </>
             ) : (
-              <p className="font-semibold text-gray-800 text-lg">Walk-in Customer</p>
+              <p className="font-bold text-lg">Walk-in Customer</p>
             )}
           </div>
 
-          {/* Items Table */}
-          <table className="w-full mb-10 text-left border-collapse">
+          {/* Meta Row */}
+          <div className="flex mb-8 text-sm text-gray-800 bg-gray-50 p-4 rounded border border-gray-200">
+            <div className="w-1/4">
+              <p className="font-bold mb-1 text-gray-600">Invoice Date</p>
+              <p>{new Date().toLocaleDateString('en-GB')}</p>
+            </div>
+            <div className="w-1/4">
+              <p className="font-bold mb-1 text-gray-600">Time</p>
+              <p>{new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: 'numeric', hour12: true })}</p>
+            </div>
+            <div className="w-1/4">
+              <p className="font-bold mb-1 text-gray-600">Source</p>
+              <p>{invoiceData?.invoiceNo || '-'}</p>
+            </div>
+            <div className="w-1/4">
+              <p className="font-bold mb-1 text-gray-600">Salesperson:</p>
+              <p>{profile?.name || 'Unknown'}</p>
+            </div>
+          </div>
+
+          <table className="w-full mb-8 text-left border-collapse text-sm text-gray-800">
             <thead>
               <tr className="bg-primary text-primary-foreground">
                 <th className="py-3 px-4 font-semibold uppercase text-sm w-12 text-center">#</th>
@@ -447,7 +463,10 @@ export default function POSPage() {
               {cart.map((item, index) => (
                 <tr key={item.id} className="border-b border-gray-200 hover:bg-gray-50">
                   <td className="py-3 px-4 text-gray-700 text-center">{index + 1}</td>
-                  <td className="py-3 px-4 font-medium text-gray-800">{item.customName || item.name}</td>
+                  <td className="py-3 px-4 font-medium text-gray-800">
+                    {item.customName || item.name}
+
+                  </td>
                   <td className="py-3 px-4 text-gray-700 text-center">{item.quantity}</td>
                   <td className="py-3 px-4 text-gray-700 text-right">৳ {item.price.toFixed(2)}</td>
                   <td className="py-3 px-4 text-gray-800 font-semibold text-right">৳ {(item.price * item.quantity).toFixed(2)}</td>
@@ -456,56 +475,71 @@ export default function POSPage() {
             </tbody>
           </table>
 
-          {/* Totals Section */}
-          <div className="flex justify-end mb-16">
-            <div className="w-1/2 bg-gray-50 p-6 rounded-lg border border-gray-200">
-              <div className="flex justify-between mb-3 text-gray-700">
-                <span className="font-medium">Subtotal:</span>
+          {/* Bottom Section */}
+          <div className="flex justify-between items-start text-sm">
+            {/* Left Notes */}
+            <div className="w-1/2 text-gray-800 pr-4">
+              <p className="mb-4">Payment Communication: <span className="font-bold">{invoiceData?.invoiceNo}</span></p>
+              
+              <div className="mt-4 mb-4">
+                <h4 className="font-bold text-gray-800 mb-2 border-b border-gray-200 pb-1">Payment Details</h4>
+                <table className="w-full text-sm">
+                  <tbody>
+                    <tr className="border-b border-gray-100 last:border-0">
+                      <td className="py-1 text-gray-600">{new Date().toLocaleDateString('en-GB')}</td>
+                      <td className="py-1 text-gray-600 uppercase">{paymentMethod}</td>
+                      <td className="py-1 text-right font-semibold text-green-600">৳ {actualPaid.toFixed(2)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Right Totals */}
+            <div className="w-[45%]">
+              <div className="flex justify-between py-2 bg-gray-50 px-2 border-b border-white">
+                <span>Subtotal</span>
                 <span>৳ {subTotal.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between mb-3 text-gray-700">
-                <span className="font-medium">Discount:</span>
-                <span className="text-red-500">- ৳ {discount.toFixed(2)}</span>
+              {discount > 0 && (
+                <div className="flex justify-between py-2 px-2 border-b border-white">
+                  <span>Discount</span>
+                  <span className="text-red-500">- ৳ {discount.toFixed(2)}</span>
+                </div>
+              )}
+              {vat > 0 && (
+                <div className="flex justify-between py-2 px-2 border-b border-white">
+                  <span>VAT</span>
+                  <span>+ ৳ {vat.toFixed(2)}</span>
+                </div>
+              )}
+              <div className="flex justify-between py-2 px-2 text-primary font-bold border-b border-gray-300 text-lg mt-2">
+                <span>Net Total</span>
+                <span>৳ {total.toFixed(2)}</span>
               </div>
-              <div className="flex justify-between mb-3 text-gray-700">
-                <span className="font-medium">VAT:</span>
-                <span>+ ৳ {vat.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between mt-4 pt-4 border-t border-gray-300">
-                <span className="font-bold text-xl text-gray-900">Net Total:</span>
-                <span className="font-bold text-xl text-primary">৳ {total.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between mt-2 text-green-700">
-                <span className="font-semibold">Paid Amount:</span>
+              <div className="flex justify-between py-2 px-2 border-b border-gray-300 text-green-700">
+                <span className="font-semibold">Paid Amount</span>
                 <span className="font-bold">৳ {actualPaid.toFixed(2)}</span>
               </div>
               {dueAmount > 0 && (
-                <div className="flex justify-between mt-2 text-red-600 border-b border-red-200 pb-2">
-                  <span className="font-bold text-lg">Due Amount:</span>
-                  <span className="font-bold text-lg">৳ {dueAmount.toFixed(2)}</span>
+                <div className="flex justify-between py-2 px-2 font-bold text-red-600">
+                  <span>Due Amount</span>
+                  <span>৳ {dueAmount.toFixed(2)}</span>
                 </div>
               )}
-              <div className="flex justify-between mt-4 text-sm text-gray-600">
-                <span className="font-medium">Payment Method:</span>
-                <span className="font-bold uppercase">{paymentMethod}</span>
-              </div>
-              <div className="flex justify-between mt-4 text-sm text-gray-600 border-t border-gray-300 pt-3">
-                <span className="font-medium">Seller:</span>
-                <span className="font-bold">{profile?.name || 'Unknown'}</span>
-              </div>
             </div>
           </div>
 
-          {/* Footer & Policies */}
-          <div className="mt-auto pt-8 border-t-2 border-gray-200">
+          {/* Footer terms */}
+          <div className="mt-auto pt-8 border-t-2 border-gray-200 text-xs text-gray-800 pb-2">
             <h4 className="font-bold text-gray-800 mb-2 uppercase text-sm tracking-wider">Terms & Conditions</h4>
-            <ul className="list-disc list-inside text-xs text-gray-600 space-y-1">
+            <ul className="list-disc list-inside space-y-1 text-gray-600">
               <li>Goods sold are not returnable without a valid receipt.</li>
               <li>Warranty claims (if applicable) must be accompanied by the original invoice.</li>
               <li>Please check your items carefully before leaving the premises.</li>
-              <li>Thank you for choosing Al-Amin POS! We appreciate your business.</li>
+              <li>Thank you for choosing {activeShop?.name || 'Al-Amin POS'}! We appreciate your business.</li>
             </ul>
-            <p className="text-center text-xs text-gray-400 mt-10">Powered by Antigravity IDE</p>
+            <p className="text-center text-xs text-gray-400 mt-6">Powered by Al-amin POS</p>
           </div>
         </div>
       </div>
@@ -525,7 +559,7 @@ export default function POSPage() {
                   setShowAddCustomerModal(false);
                   setNewCustomer({ name: '', phone: '', phone2: '', address: '' });
                 } catch (err: any) {
-                  alert(err?.data?.message || 'Failed to create customer');
+                  toast.error(err?.data?.message || 'Failed to create customer');
                 }
               }} className="space-y-4">
                 <div>
@@ -541,8 +575,8 @@ export default function POSPage() {
                   <Input value={newCustomer.phone2} onChange={e => setNewCustomer({...newCustomer, phone2: e.target.value})} />
                 </div>
                 <div>
-                  <label className="text-sm font-medium">Full Address (Optional)</label>
-                  <Input value={newCustomer.address} onChange={e => setNewCustomer({...newCustomer, address: e.target.value})} />
+                  <label className="text-sm font-medium">Full Address *</label>
+                  <Input required value={newCustomer.address} onChange={e => setNewCustomer({...newCustomer, address: e.target.value})} />
                 </div>
                 <div className="flex justify-end space-x-2 pt-4">
                   <button type="button" onClick={() => setShowAddCustomerModal(false)} className="px-4 py-2 border rounded-md text-sm font-medium hover:bg-muted">Cancel</button>
