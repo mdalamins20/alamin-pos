@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Body, Param, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  UseGuards,
+  UseInterceptors,
+  UploadedFile,
+} from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { extname } from 'path';
@@ -31,13 +40,50 @@ export class UsersController {
 
   @Roles('Admin')
   @Post('shops')
-  createShop(@Body() createShopDto: any) {
+  @UseInterceptors(
+    FileInterceptor('logoFile', {
+      storage: diskStorage({
+        destination: './uploads',
+        filename: (req, file, cb) => {
+          const uniqueSuffix =
+            Date.now() + '-' + Math.round(Math.random() * 1e9);
+          cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+        },
+      }),
+    }),
+  )
+  createShop(
+    @Body() createShopDto: any,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    if (file) {
+      createShopDto.logo = `/uploads/${file.filename}`;
+    }
     return this.usersService.createShop(createShopDto);
   }
 
   @Roles('Admin')
   @Post('shops/:id')
-  updateShop(@Param('id') id: string, @Body() updateShopDto: any) {
+  @UseInterceptors(
+    FileInterceptor('logoFile', {
+      storage: diskStorage({
+        destination: './uploads',
+        filename: (req, file, cb) => {
+          const uniqueSuffix =
+            Date.now() + '-' + Math.round(Math.random() * 1e9);
+          cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+        },
+      }),
+    }),
+  )
+  updateShop(
+    @Param('id') id: string,
+    @Body() updateShopDto: any,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    if (file) {
+      updateShopDto.logo = `/uploads/${file.filename}`;
+    }
     return this.usersService.updateShop(+id, updateShopDto);
   }
 
@@ -61,16 +107,22 @@ export class UsersController {
 
   @Roles('Admin')
   @Post()
-  @UseInterceptors(FileInterceptor('profilePicture', {
-    storage: diskStorage({
-      destination: './uploads',
-      filename: (req, file, cb) => {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
-      }
-    })
-  }))
-  create(@Body() createUserDto: any, @UploadedFile() file: Express.Multer.File) {
+  @UseInterceptors(
+    FileInterceptor('profilePicture', {
+      storage: diskStorage({
+        destination: './uploads',
+        filename: (req, file, cb) => {
+          const uniqueSuffix =
+            Date.now() + '-' + Math.round(Math.random() * 1e9);
+          cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+        },
+      }),
+    }),
+  )
+  create(
+    @Body() createUserDto: any,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
     if (file) {
       createUserDto.profilePicture = `/uploads/${file.filename}`;
     }
@@ -80,21 +132,33 @@ export class UsersController {
   @Roles('Admin')
   @Post(':id/targets')
   setTarget(@Param('id') id: string, @Body() body: any) {
-    return this.usersService.upsertUserTarget(+id, body.year, body.month, body.amount);
+    return this.usersService.upsertUserTarget(
+      +id,
+      body.year,
+      body.month,
+      body.amount,
+    );
   }
 
   @Roles('Admin')
   @Post(':id')
-  @UseInterceptors(FileInterceptor('profilePicture', {
-    storage: diskStorage({
-      destination: './uploads',
-      filename: (req, file, cb) => {
-        const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
-        cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
-      }
-    })
-  }))
-  update(@Param('id') id: string, @Body() updateUserDto: any, @UploadedFile() file: Express.Multer.File) {
+  @UseInterceptors(
+    FileInterceptor('profilePicture', {
+      storage: diskStorage({
+        destination: './uploads',
+        filename: (req, file, cb) => {
+          const uniqueSuffix =
+            Date.now() + '-' + Math.round(Math.random() * 1e9);
+          cb(null, `${uniqueSuffix}${extname(file.originalname)}`);
+        },
+      }),
+    }),
+  )
+  update(
+    @Param('id') id: string,
+    @Body() updateUserDto: any,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
     if (file) {
       updateUserDto.profilePicture = `/uploads/${file.filename}`;
     }

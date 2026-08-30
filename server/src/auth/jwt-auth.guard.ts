@@ -16,7 +16,9 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
       if (user.role === 'Admin') {
         if (requestedShopIds) {
           try {
-            const parsedIds = JSON.parse(requestedShopIds).map((id: any) => parseInt(id, 10));
+            const parsedIds = JSON.parse(requestedShopIds).map((id: any) =>
+              parseInt(id, 10),
+            );
             if (Array.isArray(parsedIds) && parsedIds.length > 0) {
               this.cls.set('shopId', parsedIds);
             } else if (user.shopId) {

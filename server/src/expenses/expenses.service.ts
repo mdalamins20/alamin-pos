@@ -5,7 +5,12 @@ import { PrismaService } from '../prisma/prisma.service';
 export class ExpensesService {
   constructor(private prisma: PrismaService) {}
 
-  async create(data: { title: string; amount: number; description?: string; shopId?: number }) {
+  async create(data: {
+    title: string;
+    amount: number;
+    description?: string;
+    shopId?: number;
+  }) {
     return this.prisma.expense.create({
       data: {
         title: data.title,

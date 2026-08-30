@@ -28,12 +28,18 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
                 if (['findMany', 'findFirst', 'count'].includes(operation)) {
                   args = args || {};
                   (args as any).where = (args as any).where || {};
-                  
+
                   if (Array.isArray(shopId)) {
                     if (shopId.length === 1) {
-                      (args as any).where = { ...(args as any).where, shopId: shopId[0] };
+                      (args as any).where = {
+                        ...(args as any).where,
+                        shopId: shopId[0],
+                      };
                     } else {
-                      (args as any).where = { ...(args as any).where, shopId: { in: shopId } };
+                      (args as any).where = {
+                        ...(args as any).where,
+                        shopId: { in: shopId },
+                      };
                     }
                   } else {
                     (args as any).where = { ...(args as any).where, shopId };
@@ -43,17 +49,30 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
                   args = args || {};
                   (args as any).data = (args as any).data || {};
                   const explicitShopId = (args as any).data.shopId;
-                  (args as any).data = { ...(args as any).data, shopId: explicitShopId || (Array.isArray(shopId) ? shopId[0] : shopId) };
+                  (args as any).data = {
+                    ...(args as any).data,
+                    shopId:
+                      explicitShopId ||
+                      (Array.isArray(shopId) ? shopId[0] : shopId),
+                  };
                 }
-                if (operation === 'createMany' && (args as any)?.data && Array.isArray((args as any).data)) {
-                  (args as any).data = (args as any).data.map((d: any) => ({ ...d, shopId: d.shopId || (Array.isArray(shopId) ? shopId[0] : shopId) }));
+                if (
+                  operation === 'createMany' &&
+                  (args as any)?.data &&
+                  Array.isArray((args as any).data)
+                ) {
+                  (args as any).data = (args as any).data.map((d: any) => ({
+                    ...d,
+                    shopId:
+                      d.shopId || (Array.isArray(shopId) ? shopId[0] : shopId),
+                  }));
                 }
               }
             }
             return query(args);
-          }
-        }
-      }
+          },
+        },
+      },
     });
 
     return new Proxy(this, {
@@ -62,7 +81,7 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
           return target._extendedClient[prop];
         }
         return target[prop];
-      }
+      },
     });
   }
 

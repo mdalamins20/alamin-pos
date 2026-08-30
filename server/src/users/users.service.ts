@@ -16,7 +16,9 @@ export class UsersService implements OnModuleInit {
       include: { role: true },
     });
     if (user) {
-      (user as any).permissions = user.permissions ? JSON.parse(user.permissions) : {};
+      (user as any).permissions = user.permissions
+        ? JSON.parse(user.permissions)
+        : {};
     }
     return user;
   }
@@ -27,7 +29,9 @@ export class UsersService implements OnModuleInit {
       include: { role: true, targets: true },
     });
     if (user) {
-      (user as any).permissions = user.permissions ? JSON.parse(user.permissions) : {};
+      (user as any).permissions = user.permissions
+        ? JSON.parse(user.permissions)
+        : {};
     }
     return user;
   }
@@ -35,7 +39,7 @@ export class UsersService implements OnModuleInit {
   async createUser(data: any) {
     const salt = await bcrypt.genSalt();
     const hashedPassword = await bcrypt.hash(data.password, salt);
-    
+
     return this.prisma.user.create({
       data: {
         name: data.name,
@@ -60,7 +64,10 @@ export class UsersService implements OnModuleInit {
     };
 
     if (data.permissions) {
-      updateData.permissions = typeof data.permissions === 'string' ? data.permissions : JSON.stringify(data.permissions);
+      updateData.permissions =
+        typeof data.permissions === 'string'
+          ? data.permissions
+          : JSON.stringify(data.permissions);
     }
 
     if (data.profilePicture) {
@@ -82,24 +89,29 @@ export class UsersService implements OnModuleInit {
     return this.prisma.user.delete({ where: { id } });
   }
 
-  async upsertUserTarget(userId: number, year: number, month: number, amount: number) {
+  async upsertUserTarget(
+    userId: number,
+    year: number,
+    month: number,
+    amount: number,
+  ) {
     return this.prisma.userTarget.upsert({
       where: {
         userId_year_month: {
           userId,
           year,
-          month
-        }
+          month,
+        },
       },
       update: {
-        amount
+        amount,
       },
       create: {
         userId,
         year,
         month,
-        amount
-      }
+        amount,
+      },
     });
   }
 
@@ -110,10 +122,12 @@ export class UsersService implements OnModuleInit {
         shop: true,
         targets: true,
       },
-      orderBy: { id: 'desc' }
+      orderBy: { id: 'desc' },
     });
-    return users.map(user => {
-      (user as any).permissions = user.permissions ? JSON.parse(user.permissions) : {};
+    return users.map((user) => {
+      (user as any).permissions = user.permissions
+        ? JSON.parse(user.permissions)
+        : {};
       return user;
     });
   }
@@ -129,7 +143,7 @@ export class UsersService implements OnModuleInit {
   async getShopById(id: number) {
     return this.prisma.shop.findUnique({
       where: { id },
-      include: { categories: true }
+      include: { categories: true },
     });
   }
 
@@ -143,11 +157,14 @@ export class UsersService implements OnModuleInit {
     };
     if (data.categories && Array.isArray(data.categories)) {
       shopData.categories = {
-        create: data.categories.map((c: any) => ({ name: c.name, description: c.description })),
+        create: data.categories.map((c: any) => ({
+          name: c.name,
+          description: c.description,
+        })),
       };
     }
     return this.prisma.shop.create({
-      data: shopData
+      data: shopData,
     });
   }
 
@@ -157,7 +174,11 @@ export class UsersService implements OnModuleInit {
       const newCategories = data.categories.filter((c: any) => !c.id);
       if (newCategories.length > 0) {
         await this.prisma.category.createMany({
-          data: newCategories.map((c: any) => ({ name: c.name, description: c.description, shopId: id })),
+          data: newCategories.map((c: any) => ({
+            name: c.name,
+            description: c.description,
+            shopId: id,
+          })),
         });
       }
     }
@@ -169,13 +190,13 @@ export class UsersService implements OnModuleInit {
         phone: data.phone,
         phone2: data.phone2,
         logo: data.logo,
-      }
+      },
     });
   }
 
   async removeShop(id: number) {
     return this.prisma.shop.delete({
-      where: { id }
+      where: { id },
     });
   }
 
@@ -207,10 +228,14 @@ export class UsersService implements OnModuleInit {
     }
 
     // Check if admin exists
-    const adminRole = await this.prisma.role.findUnique({ where: { name: 'Admin' } });
+    const adminRole = await this.prisma.role.findUnique({
+      where: { name: 'Admin' },
+    });
     if (adminRole) {
-      const adminExists = await this.prisma.user.findFirst({ where: { roleId: adminRole.id } });
-      
+      const adminExists = await this.prisma.user.findFirst({
+        where: { roleId: adminRole.id },
+      });
+
       if (!adminExists) {
         await this.createUser({
           name: 'Al Amin',

@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+} from '@nestjs/common';
 import { BrandsService } from './brands.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles, RolesGuard } from '../auth/roles.guard';
@@ -26,7 +35,10 @@ export class BrandsController {
 
   @Roles('Admin', 'Manager')
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateBrandDto: { name?: string; description?: string }) {
+  update(
+    @Param('id') id: string,
+    @Body() updateBrandDto: { name?: string; description?: string },
+  ) {
     return this.brandsService.update(+id, updateBrandDto);
   }
 

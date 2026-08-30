@@ -4,7 +4,10 @@ import { ClsService } from 'nestjs-cls';
 
 @Injectable()
 export class SettingsService implements OnModuleInit {
-  constructor(private prisma: PrismaService, private readonly cls: ClsService) {}
+  constructor(
+    private prisma: PrismaService,
+    private readonly cls: ClsService,
+  ) {}
 
   async onModuleInit() {
     await this.setupDefaultSettings();
@@ -18,7 +21,9 @@ export class SettingsService implements OnModuleInit {
     ];
 
     for (const setting of defaults) {
-      const exists = await this.prisma.setting.findUnique({ where: { key: setting.key } });
+      const exists = await this.prisma.setting.findUnique({
+        where: { key: setting.key },
+      });
       if (!exists) {
         await this.prisma.setting.create({ data: setting });
       }
@@ -27,7 +32,9 @@ export class SettingsService implements OnModuleInit {
 
   async getSettings() {
     const shopId = this.cls.get('shopId');
-    const shop = shopId ? await this.prisma.shop.findUnique({ where: { id: shopId } }) : null;
+    const shop = shopId
+      ? await this.prisma.shop.findUnique({ where: { id: shopId } })
+      : null;
     const settings = await this.prisma.setting.findMany();
     const result: Record<string, string> = {
       shopName: shop?.name || '',
@@ -51,23 +58,25 @@ export class SettingsService implements OnModuleInit {
           address: data.address || undefined,
           phone: data.phone || undefined,
           email: data.email || undefined,
-        }
+        },
       });
     }
 
     const reservedKeys = ['shopName', 'address', 'phone', 'email'];
     for (const [key, value] of Object.entries(data)) {
       if (reservedKeys.includes(key)) continue;
-      
-      const existing = await this.prisma.setting.findFirst({ where: { key, shopId } });
+
+      const existing = await this.prisma.setting.findFirst({
+        where: { key, shopId },
+      });
       if (existing) {
         await this.prisma.setting.update({
           where: { id: existing.id },
-          data: { value }
+          data: { value },
         });
       } else {
         await this.prisma.setting.create({
-          data: { key, value }
+          data: { key, value },
         });
       }
     }

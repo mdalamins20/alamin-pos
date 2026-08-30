@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Delete,
+  Body,
+  Param,
+  UseGuards,
+} from '@nestjs/common';
 import { PaymentMethodsService } from './payment-methods.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles, RolesGuard } from '../auth/roles.guard';
@@ -21,7 +30,10 @@ export class PaymentMethodsController {
 
   @Roles('Admin')
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateDto: { name?: string; isActive?: boolean }) {
+  update(
+    @Param('id') id: string,
+    @Body() updateDto: { name?: string; isActive?: boolean },
+  ) {
     return this.paymentMethodsService.update(+id, updateDto);
   }
 

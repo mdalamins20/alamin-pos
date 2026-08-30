@@ -8,6 +8,8 @@ import { useGetUserQuery, useGetUserSalesQuery, useSetUserTargetMutation } from 
 import { downloadInvoicePDF } from '../../../utils/pdfGenerator';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, ReferenceLine } from 'recharts';
 import { ArrowLeft, Target, TrendingUp, Calendar, Filter, Edit } from 'lucide-react';
+import { format } from 'date-fns';
+import { getImageUrl } from '../../../lib/utils';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 
@@ -305,7 +307,7 @@ export default function UserPerformancePage() {
                 <div className="flex justify-between items-start mb-6">
                   <div className="flex flex-col items-start gap-2">
                     {selectedInvoice.shop?.logo && (
-                      <img src={selectedInvoice.shop.logo} alt="Shop Logo" className="w-24 h-24 rounded border-2 border-primary object-contain p-1" />
+                      <img src={getImageUrl(selectedInvoice.shop.logo)} alt="Shop Logo" className="w-24 h-24 rounded border-2 border-primary object-contain p-1" />
                     )}
                     <h2 className="text-3xl font-bold text-primary uppercase tracking-wide">{selectedInvoice.shop?.name || 'Al-Amin POS'}</h2>
                   </div>

@@ -4,6 +4,7 @@ import { useState, useRef } from 'react';
 import Sidebar from '../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import { getImageUrl } from '../../lib/utils';
 import { useGetSalesQuery, useGetPurchasesQuery } from '../../store/apiSlice';
 import { useReactToPrint } from 'react-to-print';
 import { downloadInvoicePDF } from '../../utils/pdfGenerator';
@@ -212,7 +213,7 @@ export default function InvoicesPage() {
                 <div className="flex justify-between items-start mb-6">
                   <div className="flex flex-col items-start gap-2">
                     {selectedSaleInvoice.shop?.logo && (
-                      <img src={selectedSaleInvoice.shop.logo} alt="Shop Logo" className="w-24 h-24 rounded border-2 border-primary object-contain p-1" />
+                      <img src={getImageUrl(selectedSaleInvoice.shop.logo)} alt="Shop Logo" className="w-24 h-24 rounded border-2 border-primary object-contain p-1" />
                     )}
                     <h2 className="text-3xl font-bold text-primary uppercase tracking-wide">{selectedSaleInvoice.shop?.name || 'Al-Amin POS'}</h2>
                   </div>

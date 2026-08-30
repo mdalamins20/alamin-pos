@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Body, Param, UseGuards, Patch, Req } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  UseGuards,
+  Patch,
+  Req,
+} from '@nestjs/common';
 import { SalesService } from './sales.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles, RolesGuard } from '../auth/roles.guard';
@@ -29,7 +38,11 @@ export class SalesController {
 
   @Roles('Admin', 'Manager', 'Cashier')
   @Patch(':id/pay-due')
-  payDue(@Param('id') id: string, @Body('amount') amount: number, @Body('paymentMethod') paymentMethod: string) {
+  payDue(
+    @Param('id') id: string,
+    @Body('amount') amount: number,
+    @Body('paymentMethod') paymentMethod: string,
+  ) {
     return this.salesService.payDue(+id, amount, paymentMethod || 'Cash');
   }
 

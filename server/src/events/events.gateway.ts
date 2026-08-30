@@ -1,4 +1,9 @@
-import { WebSocketGateway, WebSocketServer, OnGatewayConnection, OnGatewayDisconnect } from '@nestjs/websockets';
+import {
+  WebSocketGateway,
+  WebSocketServer,
+  OnGatewayConnection,
+  OnGatewayDisconnect,
+} from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 
 @WebSocketGateway({ cors: { origin: '*' } })
@@ -15,10 +20,16 @@ export class EventsGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   emitLowStockAlert(productName: string, stock: number) {
-    this.server.emit('alert', { type: 'LOW_STOCK', message: `Product ${productName} is low on stock (${stock} left).` });
+    this.server.emit('alert', {
+      type: 'LOW_STOCK',
+      message: `Product ${productName} is low on stock (${stock} left).`,
+    });
   }
 
   emitHighDueAlert(customerName: string, dueAmount: number) {
-    this.server.emit('alert', { type: 'HIGH_DUE', message: `Customer ${customerName} has high due (${dueAmount}).` });
+    this.server.emit('alert', {
+      type: 'HIGH_DUE',
+      message: `Customer ${customerName} has high due (${dueAmount}).`,
+    });
   }
 }

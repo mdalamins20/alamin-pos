@@ -4,6 +4,6 @@ import { AccountingController } from './accounting.controller';
 
 @Module({
   providers: [AccountingService],
-  controllers: [AccountingController]
+  controllers: [AccountingController],
 })
 export class AccountingModule {}

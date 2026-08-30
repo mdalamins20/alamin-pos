@@ -176,11 +176,21 @@ export const apiSlice = createApi({
       invalidatesTags: ['Shop'],
     }),
     updateShop: builder.mutation({
-      query: ({ id, ...body }) => ({
-        url: `/users/shops/${id}`,
-        method: 'POST',
-        body,
-      }),
+      query: (arg) => {
+        if (arg instanceof FormData) {
+          return {
+            url: `/users/shops/${arg.get('id')}`,
+            method: 'POST',
+            body: arg,
+          };
+        }
+        const { id, ...body } = arg;
+        return {
+          url: `/users/shops/${id}`,
+          method: 'POST',
+          body,
+        };
+      },
       invalidatesTags: ['Shop'],
     }),
     deleteShop: builder.mutation({

@@ -6,7 +6,15 @@ export class ExpensesController {
   constructor(private readonly expensesService: ExpensesService) {}
 
   @Post()
-  create(@Body() createExpenseDto: { title: string; amount: number; description?: string; shopId?: number }) {
+  create(
+    @Body()
+    createExpenseDto: {
+      title: string;
+      amount: number;
+      description?: string;
+      shopId?: number;
+    },
+  ) {
     return this.expensesService.create(createExpenseDto);
   }
 

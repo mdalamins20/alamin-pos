@@ -10,12 +10,18 @@ export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 
   @Get('dashboard-stats')
-  getDashboardStats(@Query('startDate') startDate?: string, @Query('endDate') endDate?: string) {
+  getDashboardStats(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
     return this.reportsService.getDashboardStats(startDate, endDate);
   }
 
   @Get('sales')
-  getSalesReport(@Query('startDate') startDate: string, @Query('endDate') endDate: string) {
+  getSalesReport(
+    @Query('startDate') startDate: string,
+    @Query('endDate') endDate: string,
+  ) {
     return this.reportsService.getSalesReport(startDate, endDate);
   }
 

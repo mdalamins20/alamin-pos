@@ -26,11 +26,13 @@ export class CategoriesService {
 
   async remove(id: number) {
     const productsCount = await this.prisma.product.count({
-      where: { categoryId: id }
+      where: { categoryId: id },
     });
 
     if (productsCount > 0) {
-      throw new BadRequestException('Cannot delete category because it has products associated with it.');
+      throw new BadRequestException(
+        'Cannot delete category because it has products associated with it.',
+      );
     }
 
     return this.prisma.category.delete({ where: { id } });

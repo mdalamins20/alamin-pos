@@ -5,7 +5,12 @@ import { PrismaService } from '../prisma/prisma.service';
 export class ReturnsService {
   constructor(private prisma: PrismaService) {}
 
-  async createSalesReturn(data: { saleId: number; productId: number; quantity: number; amount: number }) {
+  async createSalesReturn(data: {
+    saleId: number;
+    productId: number;
+    quantity: number;
+    amount: number;
+  }) {
     return this.prisma.$transaction(async (prisma) => {
       // Create return record
       const returnRecord = await prisma.return.create({
@@ -22,7 +27,11 @@ export class ReturnsService {
     });
   }
 
-  async createDamage(data: { productId: number; quantity: number; description?: string }) {
+  async createDamage(data: {
+    productId: number;
+    quantity: number;
+    description?: string;
+  }) {
     return this.prisma.$transaction(async (prisma) => {
       const damage = await prisma.damage.create({
         data,

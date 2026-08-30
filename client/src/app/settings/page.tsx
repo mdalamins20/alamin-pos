@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { getImageUrl } from '../../lib/utils';
 import Sidebar from '../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
@@ -118,7 +119,7 @@ export default function SettingsPage() {
                         <div key={shop.id} className="p-4 border rounded-md shadow-sm bg-card flex flex-col justify-between">
                           <div className="flex items-start gap-4 mb-4">
                             {shop.logo ? (
-                              <img src={shop.logo} alt="Logo" className="h-12 w-12 object-contain rounded-md border" />
+                              <img src={getImageUrl(shop.logo)} alt="Logo" className="h-12 w-12 object-contain rounded-md border" />
                             ) : (
                               <div className="h-12 w-12 bg-muted rounded-md flex items-center justify-center text-muted-foreground font-bold">
                                 {shop.name.charAt(0)}

@@ -6,14 +6,16 @@ export class ReportsService {
   constructor(private prisma: PrismaService) {}
 
   async getSalesReport(startDate: string, endDate: string) {
-    const start = startDate ? new Date(startDate) : new Date(new Date().setHours(0,0,0,0));
+    const start = startDate
+      ? new Date(startDate)
+      : new Date(new Date().setHours(0, 0, 0, 0));
     const end = endDate ? new Date(endDate) : new Date();
 
     return this.prisma.sale.findMany({
       where: {
-        createdAt: { gte: start, lte: end }
+        createdAt: { gte: start, lte: end },
       },
-      include: { customer: true, items: { include: { product: true } } }
+      include: { customer: true, items: { include: { product: true } } },
     });
   }
 
@@ -23,8 +25,8 @@ export class ReportsService {
       dateFilter = {
         createdAt: {
           gte: new Date(startDate),
-          lte: new Date(endDate + 'T23:59:59.999Z') // include end of day
-        }
+          lte: new Date(endDate + 'T23:59:59.999Z'), // include end of day
+        },
       };
     }
 
@@ -35,25 +37,30 @@ export class ReportsService {
       where: dateFilter,
       include: {
         items: {
-          include: { product: true }
-        }
+          include: { product: true },
+        },
       },
-      orderBy: { createdAt: 'asc' }
+      orderBy: { createdAt: 'asc' },
     });
 
     let totalRevenue = 0;
     let totalProfit = 0;
-    
-    // Group by date
-    const dailyStats: Record<string, { date: string; revenue: number; profit: number; salesCount: number }> = {};
 
-    salesInPeriod.forEach(sale => {
+    // Group by date
+    const dailyStats: Record<
+      string,
+      { date: string; revenue: number; profit: number; salesCount: number }
+    > = {};
+
+    salesInPeriod.forEach((sale) => {
       totalRevenue += sale.netTotal;
-      
+
       let saleProfit = 0;
-      sale.items.forEach(item => {
+      sale.items.forEach((item) => {
         // Gross Profit = Selling Price (Total) - (Purchase Price * Quantity)
-        const costOfGoodsSold = item.product?.purchasePrice ? item.product.purchasePrice * item.quantity : 0;
+        const costOfGoodsSold = item.product?.purchasePrice
+          ? item.product.purchasePrice * item.quantity
+          : 0;
         const profitFromItem = item.total - costOfGoodsSold;
         saleProfit += profitFromItem;
       });
@@ -61,7 +68,12 @@ export class ReportsService {
 
       const dateStr = sale.createdAt.toISOString().split('T')[0];
       if (!dailyStats[dateStr]) {
-        dailyStats[dateStr] = { date: dateStr, revenue: 0, profit: 0, salesCount: 0 };
+        dailyStats[dateStr] = {
+          date: dateStr,
+          revenue: 0,
+          profit: 0,
+          salesCount: 0,
+        };
       }
       dailyStats[dateStr].revenue += sale.netTotal;
       dailyStats[dateStr].profit += saleProfit;
@@ -70,12 +82,12 @@ export class ReportsService {
 
     const lowStockAlerts = await this.prisma.product.findMany({
       where: { stock: { lte: 5 } },
-      take: 5
+      take: 5,
     });
 
-    const alerts = lowStockAlerts.map(p => ({
+    const alerts = lowStockAlerts.map((p) => ({
       type: 'LOW_STOCK',
-      message: `${p.name} is running low on stock (${p.stock} left)`
+      message: `${p.name} is running low on stock (${p.stock} left)`,
     }));
 
     return {
@@ -84,13 +96,13 @@ export class ReportsService {
       totalCustomers: totalCustomersCount,
       totalProfit,
       dailyStats: Object.values(dailyStats),
-      alerts
+      alerts,
     };
   }
 
   async getStockReport() {
     return this.prisma.product.findMany({
-      orderBy: { stock: 'asc' }
+      orderBy: { stock: 'asc' },
     });
   }
 
@@ -98,14 +110,14 @@ export class ReportsService {
     return this.prisma.customer.findMany({
       where: {
         sales: {
-          some: { due: { gt: 0 } }
-        }
+          some: { due: { gt: 0 } },
+        },
       },
       include: {
         sales: {
-          where: { due: { gt: 0 } }
-        }
-      }
+          where: { due: { gt: 0 } },
+        },
+      },
     });
   }
 
@@ -119,12 +131,16 @@ export class ReportsService {
     });
 
     const products = await Promise.all(
-      saleItems.map(item => item.productId ? this.prisma.product.findUnique({ where: { id: item.productId } }) : null)
+      saleItems.map((item) =>
+        item.productId
+          ? this.prisma.product.findUnique({ where: { id: item.productId } })
+          : null,
+      ),
     );
 
     return saleItems.map((item, index) => ({
       product: products[index],
-      totalSold: item._sum.quantity
+      totalSold: item._sum.quantity,
     }));
   }
 }

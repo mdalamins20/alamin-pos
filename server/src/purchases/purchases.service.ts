@@ -9,7 +9,12 @@ export class PurchasesService {
     supplierId: number;
     total: number;
     paid: number;
-    items: { productId: number; quantity: number; unitPrice: number; total: number }[];
+    items: {
+      productId: number;
+      quantity: number;
+      unitPrice: number;
+      total: number;
+    }[];
   }) {
     const due = data.total - data.paid;
 
@@ -51,7 +56,11 @@ export class PurchasesService {
   findOne(id: number) {
     return this.prisma.purchase.findUnique({
       where: { id },
-      include: { supplier: true, items: { include: { product: true } }, payments: true },
+      include: {
+        supplier: true,
+        items: { include: { product: true } },
+        payments: true,
+      },
     });
   }
 
@@ -59,31 +68,36 @@ export class PurchasesService {
     return this.prisma.purchase.findMany({
       where: { due: { gt: 0 } },
       include: { supplier: true, payments: true },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
     });
   }
 
   async payDue(id: number, amount: number, paymentMethod: string) {
     const purchase = await this.prisma.purchase.findUnique({ where: { id } });
     if (!purchase) throw new BadRequestException('Purchase not found');
-    if (amount > purchase.due) throw new BadRequestException('Amount exceeds due balance');
-    
+    if (amount > purchase.due)
+      throw new BadRequestException('Amount exceeds due balance');
+
     return this.prisma.$transaction(async (prisma) => {
       await prisma.purchasePaymentHistory.create({
         data: {
           purchaseId: id,
           amount,
           paymentMethod,
-        }
+        },
       });
 
       return prisma.purchase.update({
         where: { id },
         data: {
           paid: { increment: amount },
-          due: { decrement: amount }
+          due: { decrement: amount },
         },
-        include: { supplier: true, items: { include: { product: true } }, payments: true }
+        include: {
+          supplier: true,
+          items: { include: { product: true } },
+          payments: true,
+        },
       });
     });
   }

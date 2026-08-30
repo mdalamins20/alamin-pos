@@ -5,6 +5,7 @@ import Sidebar from '../../components/Sidebar';
 import { useGetDuesQuery, usePayDueMutation } from '../../store/apiSlice';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import { getImageUrl } from '../../lib/utils';
 import { downloadInvoicePDF } from '../../utils/pdfGenerator';
 import toast from 'react-hot-toast';
 
@@ -214,7 +215,7 @@ export default function DuesPage() {
                 <div className="flex justify-between items-start mb-6">
                   <div className="flex flex-col items-start gap-2">
                     {paidSaleRecord.shop?.logo && (
-                      <img src={paidSaleRecord.shop.logo} alt="Shop Logo" className="w-24 h-24 rounded border-2 border-primary object-contain p-1" />
+                      <img src={getImageUrl(paidSaleRecord.shop.logo)} alt="Shop Logo" className="w-24 h-24 rounded border-2 border-primary object-contain p-1" />
                     )}
                     <h2 className="text-3xl font-bold text-primary uppercase tracking-wide">{paidSaleRecord.shop?.name || 'Al-Amin POS'}</h2>
                   </div>

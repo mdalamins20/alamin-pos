@@ -27,8 +27,8 @@ export class AccountingController {
     @Query('endDate') endDate: string,
   ) {
     return this.accountingService.getProfitLoss(
-      new Date(startDate || new Date(new Date().setHours(0,0,0,0))), 
-      new Date(endDate || new Date())
+      new Date(startDate || new Date(new Date().setHours(0, 0, 0, 0))),
+      new Date(endDate || new Date()),
     );
   }
 }

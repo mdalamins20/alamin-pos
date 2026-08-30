@@ -23,6 +23,7 @@ export default function AddShopPage() {
 
   const [categories, setCategories] = useState<{ name: string; description: string }[]>([]);
   const [newCategory, setNewCategory] = useState({ name: '', description: '' });
+  const [logoFile, setLogoFile] = useState<File | null>(null);
 
   const handleAddCategory = () => {
     if (!newCategory.name.trim()) return;
@@ -39,10 +40,27 @@ export default function AddShopPage() {
     if (!shopForm.name.trim()) return;
 
     try {
-      await createShop({
-        ...shopForm,
-        categories: categories.length > 0 ? categories : undefined
-      }).unwrap();
+      let submitData: any;
+      if (logoFile) {
+        const formData = new FormData();
+        formData.append('name', shopForm.name);
+        if (shopForm.address) formData.append('address', shopForm.address);
+        if (shopForm.phone) formData.append('phone', shopForm.phone);
+        if (shopForm.phone2) formData.append('phone2', shopForm.phone2);
+        if (shopForm.email) formData.append('email', shopForm.email);
+        if (categories.length > 0) {
+          formData.append('categories', JSON.stringify(categories));
+        }
+        formData.append('logoFile', logoFile);
+        submitData = formData;
+      } else {
+        submitData = {
+          ...shopForm,
+          categories: categories.length > 0 ? categories : undefined
+        };
+      }
+
+      await createShop(submitData).unwrap();
       
       toast.success('Shop created successfully!');
       router.push('/settings');
@@ -91,8 +109,18 @@ export default function AddShopPage() {
                   <Input type="email" value={shopForm.email} onChange={e => setShopForm({...shopForm, email: e.target.value})} />
                 </div>
                 <div className="md:col-span-2">
-                  <label className="text-sm font-medium mb-1 block">Logo URL (Optional)</label>
-                  <Input value={shopForm.logo} onChange={e => setShopForm({...shopForm, logo: e.target.value})} placeholder="https://example.com/logo.png" />
+                  <label className="text-sm font-medium mb-1 block">Logo Image (Optional)</label>
+                  <Input type="file" accept="image/*" onChange={e => {
+                    if (e.target.files && e.target.files[0]) {
+                      setLogoFile(e.target.files[0]);
+                      setShopForm({...shopForm, logo: URL.createObjectURL(e.target.files[0])});
+                    }
+                  }} />
+                  {shopForm.logo && (
+                    <div className="mt-4 flex justify-center border p-2 rounded bg-white">
+                      <img src={shopForm.logo} alt="Preview" className="h-20 object-contain" />
+                    </div>
+                  )}
                 </div>
               </div>
             </CardContent>

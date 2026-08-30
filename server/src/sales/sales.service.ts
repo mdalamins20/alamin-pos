@@ -15,7 +15,13 @@ export class SalesService {
     paymentMethod: string;
     status?: string;
     sellerId?: number;
-    items: { productId?: number; customName?: string; quantity: number; unitPrice: number; total: number }[];
+    items: {
+      productId?: number;
+      customName?: string;
+      quantity: number;
+      unitPrice: number;
+      total: number;
+    }[];
   }) {
     const due = data.netTotal - data.paid;
     const now = new Date();
@@ -29,9 +35,13 @@ export class SalesService {
         if (data.status !== 'PRE_ORDER') {
           for (const item of data.items) {
             if (item.productId) {
-              const product = await prisma.product.findUnique({ where: { id: item.productId } });
+              const product = await prisma.product.findUnique({
+                where: { id: item.productId },
+              });
               if (!product || product.stock < item.quantity) {
-                throw new BadRequestException(`Insufficient stock for product: ${product?.name || item.productId}`);
+                throw new BadRequestException(
+                  `Insufficient stock for product: ${product?.name || item.productId}`,
+                );
               }
             }
           }
@@ -52,14 +62,14 @@ export class SalesService {
             status: data.status || 'COMPLETED',
             sellerId: data.sellerId,
             items: {
-              create: data.items.map(item => {
+              create: data.items.map((item) => {
                 if (item.productId) {
                   return {
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     total: item.total,
                     customName: item.customName,
-                    product: { connect: { id: item.productId } }
+                    product: { connect: { id: item.productId } },
                   };
                 } else {
                   return {
@@ -101,30 +111,55 @@ export class SalesService {
         return sale;
       });
     } catch (error: any) {
-      require('fs').appendFileSync('error.log', new Date().toISOString() + ': ' + error.message + '\n' + error.stack + '\n');
+      require('fs').appendFileSync(
+        'error.log',
+        new Date().toISOString() +
+          ': ' +
+          error.message +
+          '\n' +
+          error.stack +
+          '\n',
+      );
       throw error;
     }
   }
 
   findAll() {
     return this.prisma.sale.findMany({
-      include: { customer: true, seller: true, payments: true, items: { include: { product: true } } },
-      orderBy: { createdAt: 'desc' }
+      include: {
+        customer: true,
+        seller: true,
+        payments: true,
+        items: { include: { product: true } },
+      },
+      orderBy: { createdAt: 'desc' },
     });
   }
 
   findOne(id: number) {
     return this.prisma.sale.findUnique({
       where: { id },
-      include: { customer: true, seller: true, shop: true, items: { include: { product: true } }, payments: true },
+      include: {
+        customer: true,
+        seller: true,
+        shop: true,
+        items: { include: { product: true } },
+        payments: true,
+      },
     });
   }
 
   findByUser(userId: number) {
     return this.prisma.sale.findMany({
       where: { sellerId: userId },
-      include: { customer: true, seller: true, shop: true, items: { include: { product: true } }, payments: true },
-      orderBy: { createdAt: 'desc' }
+      include: {
+        customer: true,
+        seller: true,
+        shop: true,
+        items: { include: { product: true } },
+        payments: true,
+      },
+      orderBy: { createdAt: 'desc' },
     });
   }
 
@@ -132,31 +167,36 @@ export class SalesService {
     return this.prisma.sale.findMany({
       where: { due: { gt: 0 } },
       include: { customer: true, payments: true },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
     });
   }
 
   async payDue(id: number, amount: number, paymentMethod: string) {
     const sale = await this.prisma.sale.findUnique({ where: { id } });
     if (!sale) throw new BadRequestException('Sale not found');
-    if (amount > sale.due) throw new BadRequestException('Amount exceeds due balance');
-    
+    if (amount > sale.due)
+      throw new BadRequestException('Amount exceeds due balance');
+
     return this.prisma.$transaction(async (prisma) => {
       await prisma.paymentHistory.create({
         data: {
           saleId: id,
           amount,
           paymentMethod,
-        }
+        },
       });
 
       return prisma.sale.update({
         where: { id },
         data: {
           paid: { increment: amount },
-          due: { decrement: amount }
+          due: { decrement: amount },
         },
-        include: { customer: true, items: { include: { product: true } }, payments: true }
+        include: {
+          customer: true,
+          items: { include: { product: true } },
+          payments: true,
+        },
       });
     });
   }

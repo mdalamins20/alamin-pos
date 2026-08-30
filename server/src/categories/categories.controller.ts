@@ -1,4 +1,13 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+} from '@nestjs/common';
 import { CategoriesService } from './categories.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles, RolesGuard } from '../auth/roles.guard';
@@ -26,7 +35,10 @@ export class CategoriesController {
 
   @Roles('Admin', 'Manager')
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateCategoryDto: { name?: string; description?: string }) {
+  update(
+    @Param('id') id: string,
+    @Body() updateCategoryDto: { name?: string; description?: string },
+  ) {
     return this.categoriesService.update(+id, updateCategoryDto);
   }
 
