@@ -3,7 +3,6 @@ import AppLayout from '@/components/AppLayout';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Sidebar from '../../../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
 import { Input } from '../../../../components/ui/input';
 import { useCreateShopMutation } from '../../../../store/apiSlice';
@@ -48,7 +47,7 @@ export default function AddShopPage() {
         phone2: shopForm.phone2.trim(),
         email: shopForm.email.trim(),
         logo: shopForm.logo || '',
-        categories: categories.length > 0 ? categories : undefined
+        categories: categories.length > 0 ? categories : []
       };
 
       await createShop(submitData).unwrap();
@@ -62,9 +61,8 @@ export default function AddShopPage() {
   };
 
   return (
-    <div className="flex h-screen w-full bg-background">
-      <Sidebar />
-      <div className="flex-1 p-8 overflow-y-auto">
+    <AppLayout>
+      <div className="flex-1 p-4 sm:p-8 overflow-y-auto">
         <div className="flex items-center gap-4 mb-6">
           <button onClick={() => router.push('/settings')} className="text-muted-foreground hover:text-foreground">
             &larr; Back to Settings
@@ -174,6 +172,6 @@ export default function AddShopPage() {
           </div>
         </form>
       </div>
-    </div>
+    </AppLayout>
   );
 }

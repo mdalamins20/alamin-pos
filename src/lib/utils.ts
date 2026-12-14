@@ -89,7 +89,14 @@ export function fileToBase64(file: File, maxWidth = 800, maxHeight = 800, qualit
 
         ctx.drawImage(img, 0, 0, width, height);
         const mimeType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-        const dataUrl = canvas.toDataURL(mimeType, quality);
+        let dataUrl = canvas.toDataURL(mimeType, quality);
+        // Ensure compressed Base64 always stays safely under Firestore's 750KB rule limit
+        if (dataUrl.length > 650000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+        }
+        if (dataUrl.length > 650000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.55);
+        }
         resolve(dataUrl);
       };
 

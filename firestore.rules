@@ -1,0 +1,863 @@
+rules_version = '2';
+
+// =============================================================================
+// Assumed Data Model — Al-amin POS (Multi-Tenant SaaS)
+// =============================================================================
+//
+// 1. Collection: users/{userId}
+//    Document ID: Firebase Auth UID (request.auth.uid)
+//    Fields:
+//      - id: string (optional, must match userId if present, immutable)
+//      - name: string (required, 1..150 chars)
+//      - email: string (optional, 0..254 chars)
+//      - phone: string | null (optional, <= 40 chars)
+//      - profilePicture: string | null (optional, URL or base64 data URI, <= 750KB)
+//      - companyId: string | null (required; null pre-onboarding, immutable once bound)
+//      - companyName: string | null (optional, <= 200 chars)
+//      - isOwner: bool (optional; immutable post-onboarding, never self-elevatable)
+//      - roleId: int | "" | null (optional, 1..10; immutable by self post-onboarding)
+//      - role: map | string | null (optional; immutable by self post-onboarding)
+//      - shopId: string | null (optional, <= 128 chars)
+//      - permissions: map | string | null (optional; immutable by self post-onboarding)
+//      - salesTarget: number | null (optional, >= 0)
+//      - createdAt: timestamp | null (optional; immutable post-onboarding)
+//      - updatedAt: timestamp | null (optional)
+//
+// 2. Collection: companies/{companyId}
+//    Document ID: Auto-generated Firestore document ID
+//    Fields:
+//      - id: string (optional, must match companyId if present)
+//      - name: string (required, 1..200 chars)
+//      - ownerId: string (required, must equal creator UID, immutable)
+//      - ownerName: string | null (optional, <= 150 chars)
+//      - ownerEmail: string | null (optional, <= 254 chars)
+//      - phone: string | null (optional, <= 40 chars)
+//      - address: string | null (optional, <= 500 chars)
+//      - logo: string | null (optional, URL or base64 data URI, <= 750KB)
+//      - createdAt: timestamp | null (optional, immutable)
+//      - updatedAt: timestamp | null (optional)
+//
+// 3. Subcollections under companies/{companyId}/:
+//    - shops/{shopId}: showroom profiles (name, address, phone, phone2, email, logo, categories, companyId, timestamps)
+//    - products/{productId}: inventory items (name, barcode, prices, stock, categoryId, shopId, image, companyId, timestamps)
+//    - categories/{categoryId}: product categories (name, description, shopId, companyId, timestamps)
+//    - customers/{customerId}: customer records (name, phone, address, totalDue, loyaltyPoints, shopId, companyId, timestamps)
+//    - sales/{saleId}: POS invoices & due payments (invoiceNo, items, totals, paid, due, payments, shopId, customerId, companyId, timestamps)
+//    - expenses/{expenseId}: showroom expenses (title, amount, description, shopId, date, companyId, timestamps)
+//    - suppliers/{supplierId}: vendor records (name, phone, email, address, shopId, companyId, timestamps)
+//    - purchases/{purchaseId}: stock purchases & due payments (items, total, paid, due, payments, supplierId, shopId, companyId, timestamps)
+//    - paymentMethods/{methodId}: payment gateways/methods (name, isActive, companyId, timestamps)
+//    - settings/{settingId}: company-wide settings (e.g. 'general': appName, currency, vatPercentage, invoiceHeader, invoiceFooter)
+//    - staff/{staffId}: company staff directory & monthly sales targets (supports dynamic target_YYYY_MM fields)
+//
+// 4. Collection: staffInvites/{emailLower}
+//    Document ID: Lowercased email address of the invited staff member
+//    Fields:
+//      - email: string (required, must match emailLower, <= 254 chars)
+//      - name: string | null (optional, <= 150 chars)
+//      - companyId: string (required, must exist and be owned by writer)
+//      - companyName: string | null (optional, <= 200 chars)
+//      - roleId: int (required, 1..10)
+//      - role: map | string | null (optional)
+//      - shopId: string | null (optional, <= 128 chars)
+//      - permissions: map | string | null (optional)
+//      - placeholderStaffId: string | null (optional, <= 128 chars)
+//      - invitedBy: string | null (optional, <= 128 chars)
+//      - salesTarget: number | null (optional, >= 0)
+//      - profilePicture: string | null (optional, <= 750KB)
+//      - createdAt: timestamp | null (optional)
+//
+// =============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // Core Auth & Multi-Tenant Helper Functions
+    // =========================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasAuthEmail() {
+      return isAuthenticated() &&
+             'email' in request.auth.token &&
+             request.auth.token.email is string &&
+             request.auth.token.email.size() > 0;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function isUnboundUser(data) {
+      return !('companyId' in data) || data.companyId == null;
+    }
+
+    function isBoundUser(data) {
+      return 'companyId' in data && data.companyId is string && data.companyId.size() > 0;
+    }
+
+    function isNotOwnerFlag(data) {
+      return !('isOwner' in data) || data.isOwner != true;
+    }
+
+    function companyExists(companyId) {
+      return companyId is string &&
+             companyId.size() > 0 &&
+             companyId.size() <= 128 &&
+             exists(/databases/$(database)/documents/companies/$(companyId));
+    }
+
+    function companyDocOwnedByCaller(companyId) {
+      let compData = get(/databases/$(database)/documents/companies/$(companyId)).data;
+      return 'ownerId' in compData && compData.ownerId == request.auth.uid;
+    }
+
+    // Verified Company Owner: checks canonical companies/{companyId}.ownerId
+    function isCompanyOwner(companyId) {
+      return isAuthenticated() &&
+             companyExists(companyId) &&
+             companyDocOwnedByCaller(companyId);
+    }
+
+    function userDocMatchesCompany(companyId) {
+      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isBoundUser(userData) && userData.companyId == companyId;
+    }
+
+    // Verified Company Staff: checks canonical users/{uid}.companyId AND parent company existence
+    function isCompanyStaffMember(companyId) {
+      return isAuthenticated() &&
+             companyExists(companyId) &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             userDocMatchesCompany(companyId);
+    }
+
+    // True if caller is either the owner or an active member of `companyId`
+    function isCompanyMember(companyId) {
+      return isCompanyOwner(companyId) || isCompanyStaffMember(companyId);
+    }
+
+    function userDocIsCompanyAdmin(companyId) {
+      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isBoundUser(userData) &&
+             userData.companyId == companyId &&
+             'roleId' in userData &&
+             userData.roleId == 1;
+    }
+
+    // Verified Company Admin: canonical owner OR active company member assigned roleId == 1 (Admin) by the owner
+    function isCompanyAdmin(companyId) {
+      return isCompanyOwner(companyId) ||
+             (isAuthenticated() &&
+              companyExists(companyId) &&
+              exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+              userDocIsCompanyAdmin(companyId));
+    }
+
+    // Separate helper so `get()` is only evaluated after `exists()` short-circuits
+    function inviteMatchesUserData(data) {
+      let inv = get(/databases/$(database)/documents/staffInvites/$(authEmailLower())).data;
+      return 'companyId' in inv &&
+             'roleId' in inv &&
+             'roleId' in data &&
+             inv.companyId == data.companyId &&
+             inv.roleId == data.roleId &&
+             (!('permissions' in inv) ||
+              !(inv.permissions is map) ||
+              ('permissions' in data && data.permissions == inv.permissions));
+    }
+
+    function hasValidStaffInvite(data) {
+      return hasAuthEmail() &&
+             isBoundUser(data) &&
+             companyExists(data.companyId) &&
+             exists(/databases/$(database)/documents/staffInvites/$(authEmailLower())) &&
+             inviteMatchesUserData(data);
+    }
+
+    // =========================================================================
+    // Generic Field & Schema Validation Helpers
+    // =========================================================================
+
+    function hasOnlyAllowedKeys(data, allowedKeys) {
+      return data.keys().hasOnly(allowedKeys);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function immutableIfPresent(field) {
+      return !(field in resource.data) ||
+             resource.data[field] == null ||
+             (field in request.resource.data && request.resource.data[field] == resource.data[field]);
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() > 0 && val.size() <= maxLen;
+    }
+
+    function isValidOptStr(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptNum(data, field, minVal, maxVal) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptBool(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is bool;
+    }
+
+    function isValidOptTimestamp(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is timestamp;
+    }
+
+    function isValidOptDateValue(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             data[field] is timestamp ||
+             (data[field] is string && data[field].size() <= 64);
+    }
+
+    function isValidOptList(data, field, maxSize) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is list && data[field].size() <= maxSize);
+    }
+
+    function isValidOptMap(data, field, maxKeys) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is map && data[field].size() <= maxKeys);
+    }
+
+    // Allows empty string, http(s) URL, relative asset path, or compressed base64 data URI (<= 750KB)
+    function isValidOptImage(data, field) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() <= 750000 &&
+              (data[field] == '' ||
+               data[field].matches('^https?://.*') ||
+               data[field].matches('^data:image/.*') ||
+               data[field].matches('^/.*')));
+    }
+
+    // Prevents cross-tenant companyId spoofing on subcollection docs
+    function hasValidTenantCompanyId(data, companyId) {
+      return !('companyId' in data) ||
+             data.companyId == null ||
+             data.companyId == companyId;
+    }
+
+    function tenantCompanyIdNotTampered(companyId) {
+      return hasValidTenantCompanyId(request.resource.data, companyId) &&
+             (!('companyId' in resource.data) ||
+              resource.data.companyId == null ||
+              request.resource.data.companyId == resource.data.companyId);
+    }
+
+    // =========================================================================
+    // Domain Validators (Invoked in BOTH create and update rules)
+    // =========================================================================
+
+    function isValidUserDoc(data, userId) {
+      return data.keys().size() <= 25 &&
+             (!('id' in data) || data.id == null || data.id == userId) &&
+             ('name' in data && isNonEmptyStr(data.name, 150)) &&
+             isValidOptStr(data, 'email', 254) &&
+             isValidOptStr(data, 'phone', 40) &&
+             isValidOptImage(data, 'profilePicture') &&
+             (isUnboundUser(data) || isNonEmptyStr(data.companyId, 128)) &&
+             isValidOptStr(data, 'companyName', 200) &&
+             isValidOptBool(data, 'isOwner') &&
+             (!('roleId' in data) || data.roleId == null || data.roleId == '' ||
+              (data.roleId is int && data.roleId >= 1 && data.roleId <= 10)) &&
+             (!('role' in data) || data.role == null ||
+              (data.role is string && data.role.size() <= 64) ||
+              (data.role is map && data.role.size() <= 10)) &&
+             isValidOptStr(data, 'shopId', 128) &&
+             (!('permissions' in data) || data.permissions == null ||
+              (data.permissions is map && data.permissions.size() <= 50) ||
+              (data.permissions is string && data.permissions.size() <= 5000)) &&
+             isValidOptNum(data, 'salesTarget', 0, 1000000000000) &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidCompany(data, companyId) {
+      return hasOnlyAllowedKeys(data, [
+               'id', 'name', 'ownerId', 'ownerName', 'ownerEmail',
+               'phone', 'address', 'logo', 'createdAt', 'updatedAt'
+             ]) &&
+             (!('id' in data) || data.id == null || data.id == companyId) &&
+             ('name' in data && isNonEmptyStr(data.name, 200)) &&
+             ('ownerId' in data && isNonEmptyStr(data.ownerId, 128)) &&
+             isValidOptStr(data, 'ownerName', 150) &&
+             isValidOptStr(data, 'ownerEmail', 254) &&
+             isValidOptStr(data, 'phone', 40) &&
+             isValidOptStr(data, 'address', 500) &&
+             isValidOptImage(data, 'logo') &&
+             isValidOptTimestamp(data, 'createdAt') &&
+             isValidOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidStaffInvite(data, emailLower) {
+      return hasOnlyAllowedKeys(data, [
+               'email', 'name', 'companyId', 'companyName', 'roleId', 'role',
+               'shopId', 'permissions', 'placeholderStaffId', 'invitedBy',
+               'salesTarget', 'profilePicture', 'createdAt', 'updatedAt'
+             ]) &&
+             emailLower.size() > 3 && emailLower.size() <= 254 &&
+             ('email' in data && data.email == emailLower) &&
+             isValidOptStr(data, 'name', 150) &&
+             ('companyId' in data && isNonEmptyStr(data.companyId, 128)) &&
+             isValidOptStr(data, 'companyName', 200) &&
+             ('roleId' in data && data.roleId is int && data.roleId >= 1 && data.roleId <= 10) &&
+             (!('role' in data) || data.role == null ||
+              (data.role is string && data.role.size() <= 64) ||
+              (data.role is map && data.role.size() <= 10)) &&
+             isValidOptStr(data, 'shopId', 128) &&
+             (!('permissions' in data) || data.permissions == null ||
+              (data.permissions is map && data.permissions.size() <= 50) ||
+              (data.permissions is string && data.permissions.size() <= 5000)) &&
+             isValidOptStr(data, 'placeholderStaffId', 128) &&
+             isValidOptStr(data, 'invitedBy', 128) &&
+             isValidOptNum(data, 'salesTarget', 0, 1000000000000) &&
+             isValidOptImage(data, 'profilePicture') &&
+             isValidOptTimestamp(data, 'createdAt') &&
+             isValidOptTimestamp(data, 'updatedAt');
+    }
+
+    function isValidStaffDoc(data, companyId) {
+      // Allows dynamic monthly target keys (e.g. target_2026_12) while capping total key count
+      return data.keys().size() <= 80 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             isValidOptStr(data, 'id', 128) &&
+             ('name' in data && isNonEmptyStr(data.name, 150)) &&
+             isValidOptStr(data, 'email', 254) &&
+             isValidOptStr(data, 'phone', 40) &&
+             isValidOptImage(data, 'profilePicture') &&
+             isValidOptStr(data, 'companyName', 200) &&
+             isValidOptBool(data, 'isOwner') &&
+             (!('roleId' in data) || data.roleId == null || data.roleId == '' ||
+              (data.roleId is int && data.roleId >= 1 && data.roleId <= 10)) &&
+             (!('role' in data) || data.role == null ||
+              (data.role is string && data.role.size() <= 64) ||
+              (data.role is map && data.role.size() <= 10)) &&
+             isValidOptStr(data, 'shopId', 128) &&
+             (!('permissions' in data) || data.permissions == null ||
+              (data.permissions is map && data.permissions.size() <= 50) ||
+              (data.permissions is string && data.permissions.size() <= 5000)) &&
+             isValidOptNum(data, 'salesTarget', 0, 1000000000000) &&
+             isValidOptList(data, 'targets', 120) &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidShop(data, companyId) {
+      return data.keys().size() <= 30 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             ('name' in data && isNonEmptyStr(data.name, 200)) &&
+             isValidOptStr(data, 'address', 500) &&
+             isValidOptStr(data, 'phone', 40) &&
+             isValidOptStr(data, 'phone2', 40) &&
+             isValidOptStr(data, 'email', 254) &&
+             isValidOptImage(data, 'logo') &&
+             isValidOptList(data, 'categories', 200) &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidProduct(data, companyId) {
+      return data.keys().size() <= 40 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             ('name' in data && isNonEmptyStr(data.name, 300)) &&
+             isValidOptStr(data, 'barcode', 128) &&
+             isValidOptStr(data, 'sku', 128) &&
+             isValidOptImage(data, 'image') &&
+             isValidOptNum(data, 'purchasePrice', 0, 1000000000000) &&
+             isValidOptNum(data, 'sellingPrice', 0, 1000000000000) &&
+             isValidOptNum(data, 'minPrice', 0, 1000000000000) &&
+             isValidOptNum(data, 'maxPrice', 0, 1000000000000) &&
+             isValidOptNum(data, 'stock', 0, 1000000000) &&
+             isValidOptStr(data, 'categoryId', 128) &&
+             isValidOptStr(data, 'categoryName', 200) &&
+             isValidOptMap(data, 'category', 20) &&
+             isValidOptStr(data, 'brandId', 128) &&
+             isValidOptStr(data, 'brandName', 200) &&
+             isValidOptMap(data, 'brand', 20) &&
+             isValidOptStr(data, 'shopId', 128) &&
+             isValidOptStr(data, 'colorVariant', 100) &&
+             isValidOptStr(data, 'sizeVariant', 100) &&
+             isValidOptStr(data, 'fabricType', 100) &&
+             isValidOptStr(data, 'woodType', 100) &&
+             isValidOptStr(data, 'description', 2000) &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidCategory(data, companyId) {
+      return data.keys().size() <= 20 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             ('name' in data && isNonEmptyStr(data.name, 200)) &&
+             isValidOptStr(data, 'description', 1000) &&
+             isValidOptStr(data, 'shopId', 128) &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidCustomer(data, companyId) {
+      return data.keys().size() <= 25 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             ('name' in data && isNonEmptyStr(data.name, 200)) &&
+             isValidOptStr(data, 'phone', 40) &&
+             isValidOptStr(data, 'phone2', 40) &&
+             isValidOptStr(data, 'email', 254) &&
+             isValidOptStr(data, 'address', 500) &&
+             isValidOptNum(data, 'totalDue', 0, 1000000000000) &&
+             isValidOptNum(data, 'loyaltyPoints', 0, 1000000000) &&
+             isValidOptStr(data, 'shopId', 128) &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidSale(data, companyId) {
+      return data.keys().size() <= 45 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             isValidOptStr(data, 'id', 128) &&
+             ('invoiceNo' in data && isNonEmptyStr(data.invoiceNo, 100)) &&
+             isValidOptStr(data, 'shopId', 128) &&
+             isValidOptMap(data, 'shop', 20) &&
+             isValidOptStr(data, 'customerId', 128) &&
+             isValidOptStr(data, 'customerName', 200) &&
+             isValidOptStr(data, 'customerPhone', 40) &&
+             isValidOptMap(data, 'customer', 20) &&
+             isValidOptStr(data, 'sellerId', 128) &&
+             isValidOptStr(data, 'sellerName', 150) &&
+             isValidOptList(data, 'items', 500) &&
+             isValidOptList(data, 'payments', 200) &&
+             isValidOptNum(data, 'totalAmount', 0, 1000000000000) &&
+             isValidOptNum(data, 'subtotal', 0, 1000000000000) &&
+             isValidOptNum(data, 'discount', 0, 1000000000000) &&
+             isValidOptNum(data, 'vat', 0, 1000000000000) &&
+             isValidOptNum(data, 'netTotal', 0, 1000000000000) &&
+             isValidOptNum(data, 'paid', 0, 1000000000000) &&
+             isValidOptNum(data, 'due', 0, 1000000000000) &&
+             isValidOptNum(data, 'lastPaymentAmount', 0, 1000000000000) &&
+             isValidOptStr(data, 'paymentMethod', 100) &&
+             isValidOptStr(data, 'lastPaymentMethod', 100) &&
+             isValidOptDateValue(data, 'lastPaymentDate') &&
+             isValidOptStr(data, 'status', 50) &&
+             isValidOptStr(data, 'deliveryStatus', 50) &&
+             isValidOptDateValue(data, 'deliveryDate') &&
+             isValidOptStr(data, 'note', 1000) &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidExpense(data, companyId) {
+      return data.keys().size() <= 25 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             ('title' in data && isNonEmptyStr(data.title, 200)) &&
+             ('amount' in data && data.amount is number && data.amount >= 0 && data.amount <= 1000000000000) &&
+             isValidOptStr(data, 'category', 100) &&
+             isValidOptStr(data, 'description', 1000) &&
+             isValidOptStr(data, 'shopId', 128) &&
+             isValidOptDateValue(data, 'date') &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidSupplier(data, companyId) {
+      return data.keys().size() <= 25 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             ('name' in data && isNonEmptyStr(data.name, 200)) &&
+             isValidOptStr(data, 'phone', 40) &&
+             isValidOptStr(data, 'phone2', 40) &&
+             isValidOptStr(data, 'email', 254) &&
+             isValidOptStr(data, 'address', 500) &&
+             isValidOptStr(data, 'company', 200) &&
+             isValidOptStr(data, 'shopId', 128) &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidPurchase(data, companyId) {
+      return data.keys().size() <= 35 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             isValidOptStr(data, 'id', 128) &&
+             isValidOptStr(data, 'invoiceNo', 100) &&
+             isValidOptStr(data, 'supplierId', 128) &&
+             isValidOptMap(data, 'supplier', 25) &&
+             isValidOptStr(data, 'shopId', 128) &&
+             isValidOptList(data, 'items', 500) &&
+             isValidOptList(data, 'payments', 200) &&
+             isValidOptNum(data, 'total', 0, 1000000000000) &&
+             isValidOptNum(data, 'paid', 0, 1000000000000) &&
+             isValidOptNum(data, 'due', 0, 1000000000000) &&
+             isValidOptStr(data, 'paymentMethod', 100) &&
+             isValidOptStr(data, 'note', 1000) &&
+             isValidOptDateValue(data, 'date') &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidPaymentMethod(data, companyId) {
+      return data.keys().size() <= 15 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             isValidOptStr(data, 'id', 128) &&
+             ('name' in data && isNonEmptyStr(data.name, 100)) &&
+             isValidOptBool(data, 'isActive') &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    function isValidSettings(data, companyId) {
+      return data.keys().size() <= 40 &&
+             hasValidTenantCompanyId(data, companyId) &&
+             isValidOptStr(data, 'appName', 200) &&
+             isValidOptStr(data, 'currency', 20) &&
+             isValidOptNum(data, 'vatPercentage', 0, 100) &&
+             isValidOptStr(data, 'invoiceHeader', 500) &&
+             isValidOptStr(data, 'invoiceFooter', 1000) &&
+             isValidOptDateValue(data, 'createdAt') &&
+             isValidOptDateValue(data, 'updatedAt');
+    }
+
+    // =========================================================================
+    // 1. Global User Profiles: users/{userId}
+    // =========================================================================
+
+    match /users/{userId} {
+      // Allow self-read (even if doc does not exist yet during login) OR verified owner of the user's company
+      allow get: if isSelf(userId) ||
+                    (resource != null &&
+                     isBoundUser(resource.data) &&
+                     isCompanyOwner(resource.data.companyId));
+
+      // Strictly block listing users to prevent PII exposure and account enumeration
+      allow list: if false;
+
+      // Create: self only, via (a) pre-onboarding unbound record, (b) verified owner of companyId, or (c) valid staff invite
+      allow create: if isSelf(userId) &&
+                       isValidUserDoc(request.resource.data, userId) &&
+                       (
+                         // (a) Initial pre-onboarding record (no company assigned yet)
+                         (isUnboundUser(request.resource.data) &&
+                          isNotOwnerFlag(request.resource.data)) ||
+                         // (b) Company creator binding themselves as owner of their newly created company
+                         (isBoundUser(request.resource.data) &&
+                          isCompanyOwner(request.resource.data.companyId)) ||
+                         // (c) Invited staff accepting a valid invite matching their email, companyId, and roleId
+                         (isBoundUser(request.resource.data) &&
+                          'isOwner' in request.resource.data &&
+                          request.resource.data.isOwner == false &&
+                          hasValidStaffInvite(request.resource.data))
+                       );
+
+      // Update: self (onboarding transition OR safe profile fields only) OR verified Company Owner managing staff
+      allow update: if isValidUserDoc(request.resource.data, userId) &&
+                       immutableIfPresent('id') &&
+                       (
+                         // Case 1: Self pre-onboarding profile sync (still unbound; supports legacy docs without companyId)
+                         (isSelf(userId) &&
+                          isUnboundUser(resource.data) &&
+                          isUnboundUser(request.resource.data) &&
+                          isNotOwnerFlag(request.resource.data) &&
+                          request.resource.data.diff(resource.data).affectedKeys()
+                            .hasOnly(['name', 'profilePicture', 'updatedAt'])) ||
+
+                         // Case 2: Self one-time onboarding binding (companyId transitions from missing/null -> bound)
+                         (isSelf(userId) &&
+                          isUnboundUser(resource.data) &&
+                          isBoundUser(request.resource.data) &&
+                          (
+                            // (b) Binding as owner of a company they just created
+                            isCompanyOwner(request.resource.data.companyId) ||
+                            // (c) Binding as invited staff via valid staffInvites/{emailLower}
+                            ('isOwner' in request.resource.data &&
+                             request.resource.data.isOwner == false &&
+                             hasValidStaffInvite(request.resource.data))
+                          )) ||
+
+                         // Case 3: Self post-onboarding safe profile update (privilege & tenant fields locked)
+                         (isSelf(userId) &&
+                          isBoundUser(resource.data) &&
+                          immutableIfPresent('createdAt') &&
+                          areImmutableFieldsUnchanged(['companyId', 'isOwner', 'roleId', 'role', 'permissions']) &&
+                          request.resource.data.diff(resource.data).affectedKeys()
+                            .hasOnly(['name', 'profilePicture', 'companyName', 'updatedAt'])) ||
+
+                         // Case 4: Company Owner managing a member inside their own company
+                         (isBoundUser(resource.data) &&
+                          isCompanyOwner(resource.data.companyId) &&
+                          immutableIfPresent('createdAt') &&
+                          isBoundUser(request.resource.data) &&
+                          request.resource.data.companyId == resource.data.companyId &&
+                          // Owner cannot elevate another user to isOwner == true or modify another owner
+                          (userId == request.auth.uid
+                            ? areImmutableFieldsUnchanged(['isOwner'])
+                            : (isNotOwnerFlag(resource.data) && isNotOwnerFlag(request.resource.data))) &&
+                          request.resource.data.diff(resource.data).affectedKeys()
+                            .hasOnly(['name', 'email', 'phone', 'profilePicture', 'roleId', 'role',
+                                      'shopId', 'permissions', 'salesTarget', 'companyName', 'updatedAt']))
+                       );
+
+      // Prevent client-side deletion of global auth user records
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // 2. Tenant Workspaces: companies/{companyId}
+    // =========================================================================
+
+    match /companies/{companyId} {
+      // Only the company's owner or assigned staff members may read the company profile
+      allow get: if isAuthenticated() &&
+                    resource != null &&
+                    (('ownerId' in resource.data && resource.data.ownerId == request.auth.uid) ||
+                     isCompanyStaffMember(companyId));
+
+      // Strictly block listing companies to prevent cross-tenant discovery
+      allow list: if false;
+
+      // Any authenticated user may create a new isolated company where they are the canonical ownerId
+      allow create: if isAuthenticated() &&
+                       'ownerId' in request.resource.data &&
+                       request.resource.data.ownerId == request.auth.uid &&
+                       isValidCompany(request.resource.data, companyId);
+
+      // Only the verified company owner may update the company; ownerId and createdAt are immutable
+      allow update: if isAuthenticated() &&
+                       'ownerId' in resource.data &&
+                       resource.data.ownerId == request.auth.uid &&
+                       'ownerId' in request.resource.data &&
+                       request.resource.data.ownerId == resource.data.ownerId &&
+                       immutableIfPresent('createdAt') &&
+                       isValidCompany(request.resource.data, companyId);
+
+      // Prevent accidental or unauthorized workspace deletion from client SDK
+      allow delete: if false;
+
+      // =======================================================================
+      // 3. Tenant-Isolated Subcollections under companies/{companyId}/
+      // =======================================================================
+
+      // Admin Configuration Subcollections: readable by all company members; writable/deletable by Company Admins only
+      match /shops/{shopId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyAdmin(companyId) &&
+                         isValidShop(request.resource.data, companyId);
+        allow update: if isCompanyAdmin(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         isValidShop(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      // Operational Subcollections: read/create/update for company members; destructive delete restricted to Company Admins
+      match /products/{productId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyMember(companyId) &&
+                         isValidProduct(request.resource.data, companyId);
+        allow update: if isCompanyMember(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         isValidProduct(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      match /categories/{categoryId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyMember(companyId) &&
+                         isValidCategory(request.resource.data, companyId);
+        allow update: if isCompanyMember(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         isValidCategory(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      match /customers/{customerId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyMember(companyId) &&
+                         isValidCustomer(request.resource.data, companyId);
+        allow update: if isCompanyMember(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         isValidCustomer(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      match /sales/{saleId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyMember(companyId) &&
+                         isValidSale(request.resource.data, companyId);
+        allow update: if isCompanyMember(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         isValidSale(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      match /expenses/{expenseId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyMember(companyId) &&
+                         isValidExpense(request.resource.data, companyId);
+        allow update: if isCompanyMember(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         isValidExpense(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      match /suppliers/{supplierId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyMember(companyId) &&
+                         isValidSupplier(request.resource.data, companyId);
+        allow update: if isCompanyMember(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         isValidSupplier(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      match /purchases/{purchaseId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyMember(companyId) &&
+                         isValidPurchase(request.resource.data, companyId);
+        allow update: if isCompanyMember(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         isValidPurchase(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      match /paymentMethods/{methodId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyAdmin(companyId) &&
+                         isValidPaymentMethod(request.resource.data, companyId);
+        allow update: if isCompanyAdmin(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         isValidPaymentMethod(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      match /settings/{settingId} {
+        allow read: if isCompanyMember(companyId);
+        allow create: if isCompanyAdmin(companyId) &&
+                         isValidSettings(request.resource.data, companyId);
+        allow update: if isCompanyAdmin(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         isValidSettings(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      // Company Staff Directory: owner has full management; staff can mirror their own UID doc on first login
+      match /staff/{staffId} {
+        allow read: if isCompanyMember(companyId);
+
+        allow create: if isValidStaffDoc(request.resource.data, companyId) &&
+                         (
+                           (isCompanyOwner(companyId) &&
+                            (staffId == request.auth.uid || isNotOwnerFlag(request.resource.data))) ||
+                           (staffId == request.auth.uid &&
+                            isCompanyMember(companyId) &&
+                            isNotOwnerFlag(request.resource.data))
+                         );
+
+        allow update: if isValidStaffDoc(request.resource.data, companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         immutableIfPresent('createdAt') &&
+                         (
+                           (isCompanyOwner(companyId) &&
+                            (staffId == request.auth.uid
+                              ? areImmutableFieldsUnchanged(['isOwner'])
+                              : (isNotOwnerFlag(resource.data) && isNotOwnerFlag(request.resource.data)))) ||
+                           (staffId == request.auth.uid &&
+                            isCompanyMember(companyId) &&
+                            areImmutableFieldsUnchanged(['isOwner', 'roleId', 'role', 'permissions']))
+                         );
+
+        allow delete: if resource != null &&
+                         isNotOwnerFlag(resource.data) &&
+                         (
+                           isCompanyOwner(companyId) ||
+                           (isCompanyMember(companyId) &&
+                            hasAuthEmail() &&
+                            'email' in resource.data &&
+                            resource.data.email is string &&
+                            resource.data.email.lower() == authEmailLower())
+                         );
+      }
+    }
+
+    // =========================================================================
+    // 4. Staff Invites: staffInvites/{emailLower}
+    // =========================================================================
+
+    match /staffInvites/{emailLower} {
+      // Invited user can look up their own email doc; owning company owner can read existing invites they issued
+      allow get: if isAuthenticated() &&
+                    (
+                      (hasAuthEmail() && authEmailLower() == emailLower) ||
+                      (resource != null &&
+                       isBoundUser(resource.data) &&
+                       isCompanyOwner(resource.data.companyId))
+                    );
+
+      // Strictly block listing/enumerating staff invites
+      allow list: if false;
+
+      // Only a verified Company Owner may create an invite targeting their own company
+      allow create: if isAuthenticated() &&
+                       isBoundUser(request.resource.data) &&
+                       isCompanyOwner(request.resource.data.companyId) &&
+                       isValidStaffInvite(request.resource.data, emailLower);
+
+      // Only the owner of the EXISTING invite's company may update it (prevents cross-tenant invite hijacking)
+      allow update: if isAuthenticated() &&
+                       isBoundUser(resource.data) &&
+                       isCompanyOwner(resource.data.companyId) &&
+                       isBoundUser(request.resource.data) &&
+                       request.resource.data.companyId == resource.data.companyId &&
+                       isValidStaffInvite(request.resource.data, emailLower);
+
+      // Invited user (upon acceptance) or the inviting Company Owner may delete the invite
+      allow delete: if isAuthenticated() &&
+                       (
+                         (hasAuthEmail() && authEmailLower() == emailLower) ||
+                         (resource != null &&
+                          isBoundUser(resource.data) &&
+                          isCompanyOwner(resource.data.companyId))
+                       );
+    }
+
+    // =========================================================================
+    // 5. Default Deny Catch-All
+    // =========================================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

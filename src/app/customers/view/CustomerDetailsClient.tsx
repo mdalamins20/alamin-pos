@@ -1,45 +1,39 @@
 'use client';
 import AppLayout from '@/components/AppLayout';
 
-import { useParams } from 'next/navigation';
-import Sidebar from '../../../components/Sidebar';
+import { useDynamicRouteId } from '../../../lib/useDynamicRouteId';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/card';
 import { useGetCustomerQuery } from '../../../store/apiSlice';
 import Link from 'next/link';
 
 export default function CustomerDetailsPage() {
-  const params = useParams();
-  const customerId = params.id as string;
-  const { data: customer, isLoading } = useGetCustomerQuery(customerId);
+  const customerId = useDynamicRouteId();
+  const { data: customer, isLoading } = useGetCustomerQuery(customerId, { skip: !customerId });
 
-  if (isLoading) {
+  if (isLoading || !customerId) {
     return (
-      <div className="flex h-screen w-full bg-background">
-        <Sidebar />
-        <div className="flex-1 p-8">
-          <p>Loading...</p>
-        </div>
-      </div>
+      <AppLayout><div className="flex-1 p-4 sm:p-8"><p className="text-muted-foreground">Loading customer details...</p></div></AppLayout>
     );
   }
 
   if (!customer) {
     return (
-      <div className="flex h-screen w-full bg-background">
-        <Sidebar />
-        <div className="flex-1 p-8">
-          <p>Customer not found.</p>
+      <AppLayout>
+        <div className="flex-1 p-4 sm:p-8 space-y-4">
+          <p className="text-lg font-semibold">Customer not found.</p>
+          <Link href="/customers" className="inline-block px-4 py-2 bg-primary text-primary-foreground rounded-md text-sm">
+            Back to Customers
+          </Link>
         </div>
-      </div>
+      </AppLayout>
     );
   }
 
   return (
-    <div className="flex h-screen w-full bg-background">
-      <Sidebar />
-      <div className="flex-1 p-8 overflow-y-auto">
-        <div className="mb-6 flex justify-between items-center">
-          <h1 className="text-3xl font-bold text-foreground">Customer Details</h1>
+    <AppLayout>
+      <div className="flex-1 p-4 sm:p-8 overflow-y-auto">
+        <div className="mb-6 flex justify-between items-center gap-4">
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Customer Details</h1>
           <Link href="/customers" className="px-4 py-2 bg-secondary text-secondary-foreground rounded-md text-sm">
             Back to Customers
           </Link>
@@ -57,13 +51,19 @@ export default function CustomerDetailsPage() {
               <p><span className="font-medium text-muted-foreground">Address:</span> {customer.address || 'N/A'}</p>
             </CardContent>
           </Card>
-          
+
           <Card className="col-span-1">
             <CardHeader>
-              <CardTitle>Points & Summary</CardTitle>
+              <CardTitle>Points &amp; Summary</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
-              <p><span className="font-medium text-muted-foreground">Loyalty Points:</span> <span className="text-primary font-bold text-lg">{customer.loyaltyPoints}</span></p>
+              <p>
+                <span className="font-medium text-muted-foreground">Total Due:</span>{' '}
+                <span className={`font-bold text-lg ${Number(customer.totalDue || 0) > 0 ? 'text-destructive' : 'text-emerald-600'}`}>
+                  ৳ {Number(customer.totalDue || 0).toFixed(2)}
+                </span>
+              </p>
+              <p><span className="font-medium text-muted-foreground">Loyalty Points:</span> <span className="text-primary font-bold text-lg">{customer.loyaltyPoints || 0}</span></p>
               <p><span className="font-medium text-muted-foreground">Total Invoices:</span> {customer.sales?.length || 0}</p>
             </CardContent>
           </Card>
@@ -74,7 +74,7 @@ export default function CustomerDetailsPage() {
             <CardTitle>Sales History</CardTitle>
           </CardHeader>
           <CardContent>
-            {customer.sales?.length === 0 ? (
+            {!customer.sales || customer.sales.length === 0 ? (
               <p className="text-muted-foreground">No sales found for this customer.</p>
             ) : (
               <div className="overflow-x-auto">
@@ -90,20 +90,23 @@ export default function CustomerDetailsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {customer.sales?.map((sale: any) => (
+                    {customer.sales.map((sale: any) => (
                       <tr key={sale.id} className="border-b hover:bg-muted/50">
-                        <td className="py-3 px-4 font-medium">{sale.invoiceNo || `INV-${sale.id.toString().padStart(4, '0')}`}</td>
-                        <td className="py-3 px-4 text-sm text-muted-foreground">{new Date(sale.createdAt).toLocaleDateString()}</td>
-                        <td className="py-3 px-4 text-right font-semibold">৳ {sale.netTotal}</td>
-                        <td className="py-3 px-4 text-right text-green-600 font-semibold">৳ {sale.paid}</td>
-                        <td className="py-3 px-4 text-right text-red-500 font-semibold">৳ {sale.due}</td>
+                        <td className="py-3 px-4 font-medium">{sale.invoiceNo || `INV-${String(sale.id).slice(-6)}`}</td>
+                        <td className="py-3 px-4 text-sm text-muted-foreground">
+                          {sale.createdAt ? new Date(sale.createdAt).toLocaleDateString() : 'N/A'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-semibold">৳ {Number(sale.netTotal || 0).toFixed(2)}</td>
+                        <td className="py-3 px-4 text-right text-green-600 font-semibold">৳ {Number(sale.paid || 0).toFixed(2)}</td>
+                        <td className="py-3 px-4 text-right text-red-500 font-semibold">৳ {Number(sale.due || 0).toFixed(2)}</td>
                         <td className="py-3 px-4 text-center">
                           <span className={`px-2 py-1 rounded text-xs font-bold ${
-                            sale.due > 0 ? 'bg-red-100 text-red-800' :
-                            sale.status === 'COMPLETED' ? 'bg-green-100 text-green-800' : 
+                            sale.status === 'RETURNED' ? 'bg-rose-100 text-rose-700' :
+                            Number(sale.due || 0) > 0 ? 'bg-red-100 text-red-800' :
+                            sale.status === 'COMPLETED' ? 'bg-green-100 text-green-800' :
                             sale.status === 'HOLD' ? 'bg-yellow-100 text-yellow-800' : 'bg-gray-100 text-gray-800'
                           }`}>
-                            {sale.due > 0 ? 'DUE' : sale.status}
+                            {sale.status === 'RETURNED' ? 'RETURNED' : Number(sale.due || 0) > 0 ? 'DUE' : (sale.status || 'COMPLETED')}
                           </span>
                         </td>
                       </tr>
@@ -115,6 +118,6 @@ export default function CustomerDetailsPage() {
           </CardContent>
         </Card>
       </div>
-    </div>
+    </AppLayout>
   );
 }

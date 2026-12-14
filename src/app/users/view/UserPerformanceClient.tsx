@@ -2,8 +2,8 @@
 import AppLayout from '@/components/AppLayout';
 
 import { useState, useRef, useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import Sidebar from '../../../components/Sidebar';
+import { useRouter } from 'next/navigation';
+import { useDynamicRouteId } from '../../../lib/useDynamicRouteId';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../components/ui/card';
 import { useGetUserQuery, useGetUserSalesQuery, useSetUserTargetMutation } from '../../../store/apiSlice';
 import { downloadInvoicePDF } from '../../../utils/pdfGenerator';
@@ -15,12 +15,11 @@ import Link from 'next/link';
 import toast from 'react-hot-toast';
 
 export default function UserPerformancePage() {
-  const params = useParams();
   const router = useRouter();
-  const userId = params.id as string;
+  const userId = useDynamicRouteId();
 
-  const { data: user, isLoading: isLoadingUser } = useGetUserQuery(userId);
-  const { data: sales, isLoading: isLoadingSales } = useGetUserSalesQuery(userId);
+  const { data: user, isLoading: isLoadingUser } = useGetUserQuery(userId, { skip: !userId });
+  const { data: sales, isLoading: isLoadingSales } = useGetUserSalesQuery(userId, { skip: !userId });
 
   const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
   
@@ -67,10 +66,11 @@ export default function UserPerformancePage() {
 
     if (sales && sales.length) {
       sales.forEach((sale: any) => {
+        if (sale.status === 'RETURNED') return;
         const date = new Date(sale.createdAt);
         if (date.getFullYear().toString() === targetYear) {
           const monthIndex = date.getMonth();
-          data[monthIndex].Sales += sale.netTotal;
+          data[monthIndex].Sales += Number(sale.netTotal) || 0;
         }
       });
     }
@@ -114,16 +114,15 @@ export default function UserPerformancePage() {
     return true;
   });
 
-  const totalFilteredSales = filteredSales?.reduce((acc: number, curr: any) => acc + curr.netTotal, 0) || 0;
+  const totalFilteredSales = filteredSales?.reduce((acc: number, curr: any) => acc + (curr.status === 'RETURNED' ? 0 : (Number(curr.netTotal) || 0)), 0) || 0;
 
-  if (isLoadingUser) return <div className="p-8">Loading user...</div>;
-  if (!user) return <div className="p-8">User not found.</div>;
+  if (isLoadingUser || !userId) return <AppLayout><div className="p-8 text-muted-foreground">Loading user...</div></AppLayout>;
+  if (!user) return <AppLayout><div className="p-8">User not found.</div></AppLayout>;
 
   return (
-    <div className="flex h-screen w-full bg-background">
-      <div className="no-print w-full flex h-screen">
-        <Sidebar />
-        <div className="flex-1 p-8 overflow-y-auto">
+    <AppLayout>
+      <div className="no-print w-full flex h-full">
+        <div className="flex-1 p-4 sm:p-8 overflow-y-auto">
           
           <div className="flex items-center gap-4 mb-6">
             <button onClick={() => router.back()} className="p-2 bg-muted rounded-full hover:bg-muted/80">
@@ -289,16 +288,30 @@ export default function UserPerformancePage() {
 
       {/* Invoice Modal */}
       {selectedInvoice && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 no-print overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 overflow-y-auto">
           <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col">
-            <div className="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
+            <div className="no-print p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
               <h2 className="text-xl font-bold">Sale Invoice</h2>
-              <div className="space-x-2">
-                <button onClick={handlePrint} className="px-4 py-2 bg-primary text-white rounded font-medium shadow hover:bg-primary/90 flex items-center gap-2 inline-flex">
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                <button 
+                  onClick={handlePrint} 
+                  className="px-4 py-2 bg-primary text-white rounded-lg font-medium shadow-sm hover:bg-primary/90 inline-flex items-center gap-2 text-sm cursor-pointer whitespace-nowrap transition-colors"
+                >
                   <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
                   Download PDF
                 </button>
-                <button onClick={() => setSelectedInvoice(null)} className="px-4 py-2 border bg-white rounded font-medium">Close</button>
+                <button
+                  onClick={() => window.print()}
+                  className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium shadow-sm hover:bg-emerald-700 inline-flex items-center gap-2 text-sm cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  Print
+                </button>
+                <button 
+                  onClick={() => setSelectedInvoice(null)} 
+                  className="px-4 py-2 border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 rounded-lg font-medium text-sm cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  Close
+                </button>
               </div>
             </div>
             
@@ -410,7 +423,7 @@ export default function UserPerformancePage() {
       {/* Edit Target Modal */}
       {isEditTargetModalOpen && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-background w-full max-w-md rounded-lg shadow-xl p-6">
+          <div className="bg-background w-full max-w-md max-h-[90vh] overflow-y-auto rounded-lg shadow-xl p-6">
             <h2 className="text-xl font-bold mb-4">Set Custom Monthly Target</h2>
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
@@ -479,6 +492,6 @@ export default function UserPerformancePage() {
         </div>
       )}
 
-    </div>
+    </AppLayout>
   );
 }

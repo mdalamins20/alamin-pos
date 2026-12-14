@@ -1,9 +1,10 @@
 {
   "name": "al-amin-pos",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3005",
+    "prebuild": "node scripts/sync-release-notes.mjs",
     "build": "next build",
     "start": "next start -p 3005",
     "lint": "eslint"

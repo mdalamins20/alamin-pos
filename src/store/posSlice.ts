@@ -1,9 +1,9 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import toast from 'react-hot-toast';
 
-interface CartItem {
+export interface CartItem {
   id: string | number;
-  productId?: number;
+  productId?: string | number;
   customName?: string;
   name: string;
   price: number;
@@ -32,45 +32,57 @@ const posSlice = createSlice({
   initialState,
   reducers: {
     addToCart(state, action: PayloadAction<CartItem>) {
-      const existing = state.cart.find(item => item.id === action.payload.id);
+      const existing = state.cart.find((item) => String(item.id) === String(action.payload.id));
+      const addQty = Math.max(1, Number(action.payload.quantity) || 1);
       if (existing) {
-        if (existing.quantity + action.payload.quantity > existing.stock) {
+        if (existing.quantity + addQty > existing.stock) {
           toast.error('Cannot add more than available stock.');
         } else {
-          existing.quantity += action.payload.quantity;
+          existing.quantity += addQty;
         }
       } else {
-        if (action.payload.quantity > action.payload.stock) {
+        if (addQty > action.payload.stock) {
           toast.error('Cannot add more than available stock.');
         } else {
-          state.cart.push(action.payload);
+          state.cart.push({
+            ...action.payload,
+            price: Math.max(0, Number(action.payload.price) || 0),
+            quantity: addQty,
+          });
         }
+      }
+    },
+    updateCartItemQuantity(state, action: PayloadAction<{ id: string | number; delta: number }>) {
+      const item = state.cart.find((i) => String(i.id) === String(action.payload.id));
+      if (!item) return;
+      const nextQty = item.quantity + action.payload.delta;
+      if (nextQty <= 0) {
+        state.cart = state.cart.filter((i) => String(i.id) !== String(action.payload.id));
+      } else if (nextQty > item.stock) {
+        toast.error(`Only ${item.stock} available in stock.`);
+      } else {
+        item.quantity = nextQty;
       }
     },
     removeFromCart(state, action: PayloadAction<string | number>) {
-      state.cart = state.cart.filter(item => item.id !== action.payload);
+      state.cart = state.cart.filter((item) => String(item.id) !== String(action.payload));
     },
     updateCartItemPrice(state, action: PayloadAction<{ id: string | number; price: number }>) {
-      const item = state.cart.find(item => item.id === action.payload.id);
+      const item = state.cart.find((i) => String(i.id) === String(action.payload.id));
       if (item) {
-        if (action.payload.price >= item.minPrice && action.payload.price <= item.maxPrice) {
-          item.price = action.payload.price;
-        } else {
-          item.price = action.payload.price; // Allow overriding for now
-        }
+        item.price = Math.max(0, Number(action.payload.price) || 0);
       }
     },
-
     clearCart(state) {
       state.cart = [];
       state.discount = 0;
       state.vat = 0;
     },
     setDiscount(state, action: PayloadAction<number>) {
-      state.discount = action.payload;
+      state.discount = Math.max(0, Number(action.payload) || 0);
     },
     setVat(state, action: PayloadAction<number>) {
-      state.vat = action.payload;
+      state.vat = Math.max(0, Number(action.payload) || 0);
     },
     holdSale(state) {
       if (state.cart.length > 0) {
@@ -79,14 +91,24 @@ const posSlice = createSlice({
       }
     },
     restoreHoldSale(state, action: PayloadAction<string>) {
-      const holdIndex = state.holdSales.findIndex(s => s.id === action.payload);
+      const holdIndex = state.holdSales.findIndex((s) => s.id === action.payload);
       if (holdIndex !== -1) {
         state.cart = state.holdSales[holdIndex].cart;
         state.holdSales.splice(holdIndex, 1);
       }
-    }
+    },
   },
 });
 
-export const { addToCart, removeFromCart, updateCartItemPrice, clearCart, setDiscount, setVat, holdSale, restoreHoldSale } = posSlice.actions;
+export const {
+  addToCart,
+  updateCartItemQuantity,
+  removeFromCart,
+  updateCartItemPrice,
+  clearCart,
+  setDiscount,
+  setVat,
+  holdSale,
+  restoreHoldSale,
+} = posSlice.actions;
 export default posSlice.reducer;

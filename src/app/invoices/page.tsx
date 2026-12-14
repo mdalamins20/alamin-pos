@@ -2,13 +2,21 @@
 import AppLayout from '@/components/AppLayout';
 
 import { useState, useRef } from 'react';
-import Sidebar from '../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import { ConfirmModal } from '../../components/ui/confirm-modal';
+import { Pagination } from '../../components/ui/pagination';
 import { getImageUrl } from '../../lib/utils';
-import { useGetSalesQuery, useGetPurchasesQuery } from '../../store/apiSlice';
-import { useReactToPrint } from 'react-to-print';
+import { canPerform } from '../../lib/permissions';
+import {
+  useGetSalesQuery,
+  useGetPurchasesQuery,
+  useGetShopsQuery,
+  useGetAuthProfileQuery,
+  useReturnSaleMutation,
+} from '../../store/apiSlice';
 import { downloadInvoicePDF } from '../../utils/pdfGenerator';
+import toast from 'react-hot-toast';
 
 function numberToWords(num: number): string {
   if (num === 0) return 'Zero';
@@ -29,12 +37,39 @@ function numberToWords(num: number): string {
 export default function InvoicesPage() {
   const [activeTab, setActiveTab] = useState<'sales' | 'purchases'>('sales');
   const [searchTerm, setSearchTerm] = useState('');
-  
+  const [salesPage, setSalesPage] = useState(1);
+  const [purchasesPage, setPurchasesPage] = useState(1);
+  const PAGE_SIZE = 20;
+
   const { data: sales, isLoading: isLoadingSales } = useGetSalesQuery({});
   const { data: purchases, isLoading: isLoadingPurchases } = useGetPurchasesQuery({});
-  
+  const { data: shops } = useGetShopsQuery({});
+  const { data: profile } = useGetAuthProfileQuery({});
+  const [returnSale] = useReturnSaleMutation();
+
   const [selectedSaleInvoice, setSelectedSaleInvoice] = useState<any>(null);
   const [selectedPurchaseInvoice, setSelectedPurchaseInvoice] = useState<any>(null);
+  const [saleToReturn, setSaleToReturn] = useState<any>(null);
+  const [isReturning, setIsReturning] = useState(false);
+
+  const canReturnSale = canPerform(profile, 'Sales Orders', 'delete') || canPerform(profile, 'POS', 'delete');
+
+  const handleConfirmReturn = async () => {
+    if (!saleToReturn) return;
+    setIsReturning(true);
+    try {
+      await returnSale({ id: saleToReturn.id, reason: 'Cancelled / Returned by Showroom' }).unwrap();
+      toast.success(`Invoice ${saleToReturn.invoiceNo} returned! Stock & customer due restored.`);
+      if (selectedSaleInvoice?.id === saleToReturn.id) {
+        setSelectedSaleInvoice(null);
+      }
+    } catch (err: any) {
+      toast.error(err?.data?.message || err?.message || 'Failed to return invoice.');
+    } finally {
+      setIsReturning(false);
+      setSaleToReturn(null);
+    }
+  };
 
   const printSaleRef = useRef(null);
   const handlePrintSale = () => {
@@ -49,26 +84,29 @@ export default function InvoicesPage() {
     s.invoiceNo?.toLowerCase().includes(searchTerm.toLowerCase()) || 
     s.customer?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     s.customer?.phone?.includes(searchTerm)
-  )?.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  )?.sort((a: any, b: any) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0));
 
   const filteredPurchases = purchases?.filter((p: any) => 
     p.id.toString().includes(searchTerm) || 
     p.supplier?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     p.supplier?.phone?.includes(searchTerm)
-  )?.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  )?.sort((a: any, b: any) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0));
 
   return (
-    <div className="flex h-screen w-full bg-background">
-      <div className="no-print w-full flex h-screen">
-        <Sidebar />
-        <div className="flex-1 p-8 overflow-y-auto">
+    <AppLayout>
+      <div className="no-print w-full flex h-full">
+        <div className="flex-1 p-4 sm:p-8 overflow-y-auto">
           <div className="flex justify-between items-center mb-6">
             <h1 className="text-3xl font-bold text-foreground">Invoices Management</h1>
             <div className="w-72">
               <Input 
                 placeholder="Search invoice no. or name..." 
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setSalesPage(1);
+                  setPurchasesPage(1);
+                }}
               />
             </div>
           </div>
@@ -94,6 +132,8 @@ export default function InvoicesPage() {
               {activeTab === 'sales' && (
                 <div>
                   {isLoadingSales ? <p>Loading...</p> : (
+                    <>
+                    <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b bg-muted/50">
@@ -108,26 +148,44 @@ export default function InvoicesPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredSales?.map((s: any) => (
+                        {(filteredSales || [])
+                          .slice((salesPage - 1) * PAGE_SIZE, salesPage * PAGE_SIZE)
+                          .map((s: any) => (
                           <tr key={s.id} className="border-b hover:bg-muted/30">
-                            <td className="py-2 px-4">{new Date(s.createdAt).toLocaleDateString()}</td>
-                            <td className="py-2 px-4 font-semibold text-primary">{s.invoiceNo || 'N/A'}</td>
+                            <td className="py-2 px-4 whitespace-nowrap">{new Date(s.createdAt).toLocaleDateString()}</td>
+                            <td className="py-2 px-4 font-semibold text-primary whitespace-nowrap">{s.invoiceNo || 'N/A'}</td>
                             <td className="py-2 px-4">{s.customer?.name || 'Walk-in Customer'}</td>
-                            <td className="py-2 px-4 text-right font-semibold">৳ {s.netTotal.toFixed(2)}</td>
-                            <td className="py-2 px-4 text-right text-green-600">৳ {s.paid.toFixed(2)}</td>
-                            <td className="py-2 px-4 text-right text-red-600">৳ {s.due.toFixed(2)}</td>
+                            <td className="py-2 px-4 text-right font-semibold whitespace-nowrap">৳ {Number(s.netTotal || 0).toFixed(2)}</td>
+                            <td className="py-2 px-4 text-right text-green-600 whitespace-nowrap">৳ {Number(s.paid || 0).toFixed(2)}</td>
+                            <td className="py-2 px-4 text-right text-red-600 whitespace-nowrap">৳ {Number(s.due || 0).toFixed(2)}</td>
                             <td className="py-2 px-4 text-center">
-                              <span className={`px-2 py-1 text-xs rounded-full ${s.due > 0 ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
-                                {s.due > 0 ? 'DUE' : 'COMPLETED'}
+                              <span className={`px-2 py-1 text-xs rounded-full font-semibold ${
+                                s.status === 'RETURNED'
+                                  ? 'bg-rose-100 text-rose-700'
+                                  : s.due > 0
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-green-100 text-green-800'
+                              }`}>
+                                {s.status === 'RETURNED' ? 'RETURNED' : s.due > 0 ? 'DUE' : 'COMPLETED'}
                               </span>
                             </td>
                             <td className="py-2 px-4 text-center">
-                              <button 
-                                onClick={() => setSelectedSaleInvoice(s)}
-                                className="px-3 py-1 bg-secondary text-secondary-foreground rounded text-sm hover:bg-muted shadow-sm"
-                              >
-                                View Invoice
-                              </button>
+                              <div className="inline-flex items-center justify-center gap-2">
+                                <button 
+                                  onClick={() => setSelectedSaleInvoice(s)}
+                                  className="px-3 py-1 bg-secondary text-secondary-foreground rounded text-xs sm:text-sm hover:bg-muted shadow-sm cursor-pointer whitespace-nowrap"
+                                >
+                                  View Invoice
+                                </button>
+                                {canReturnSale && s.status !== 'RETURNED' && (
+                                  <button
+                                    onClick={() => setSaleToReturn(s)}
+                                    className="px-3 py-1 bg-rose-50 text-rose-700 border border-rose-200 rounded text-xs sm:text-sm hover:bg-rose-100 cursor-pointer whitespace-nowrap"
+                                  >
+                                    Return
+                                  </button>
+                                )}
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -136,6 +194,14 @@ export default function InvoicesPage() {
                         )}
                       </tbody>
                     </table>
+                    </div>
+                    <Pagination
+                      currentPage={salesPage}
+                      totalItems={filteredSales?.length || 0}
+                      pageSize={PAGE_SIZE}
+                      onPageChange={setSalesPage}
+                    />
+                    </>
                   )}
                 </div>
               )}
@@ -143,6 +209,8 @@ export default function InvoicesPage() {
               {activeTab === 'purchases' && (
                 <div>
                   {isLoadingPurchases ? <p>Loading...</p> : (
+                    <>
+                    <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="border-b bg-muted/50">
@@ -157,14 +225,16 @@ export default function InvoicesPage() {
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredPurchases?.map((p: any) => (
+                        {(filteredPurchases || [])
+                          .slice((purchasesPage - 1) * PAGE_SIZE, purchasesPage * PAGE_SIZE)
+                          .map((p: any) => (
                           <tr key={p.id} className="border-b hover:bg-muted/30">
-                            <td className="py-2 px-4">{new Date(p.createdAt).toLocaleDateString()}</td>
-                            <td className="py-2 px-4 font-semibold text-primary">PURCHASE-#{p.id}</td>
+                            <td className="py-2 px-4 whitespace-nowrap">{new Date(p.createdAt).toLocaleDateString()}</td>
+                            <td className="py-2 px-4 font-semibold text-primary whitespace-nowrap">PURCHASE-#{p.id}</td>
                             <td className="py-2 px-4">{p.supplier?.name}</td>
-                            <td className="py-2 px-4 text-right font-semibold">৳ {p.total.toFixed(2)}</td>
-                            <td className="py-2 px-4 text-right text-green-600">৳ {p.paid.toFixed(2)}</td>
-                            <td className="py-2 px-4 text-right text-red-600">৳ {p.due.toFixed(2)}</td>
+                            <td className="py-2 px-4 text-right font-semibold whitespace-nowrap">৳ {Number(p.total || 0).toFixed(2)}</td>
+                            <td className="py-2 px-4 text-right text-green-600 whitespace-nowrap">৳ {Number(p.paid || 0).toFixed(2)}</td>
+                            <td className="py-2 px-4 text-right text-red-600 whitespace-nowrap">৳ {Number(p.due || 0).toFixed(2)}</td>
                             <td className="py-2 px-4 text-center">
                               <span className={`px-2 py-1 text-xs rounded-full ${p.due > 0 ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
                                 {p.due > 0 ? 'DUE' : 'COMPLETED'}
@@ -173,7 +243,7 @@ export default function InvoicesPage() {
                             <td className="py-2 px-4 text-center">
                               <button 
                                 onClick={() => setSelectedPurchaseInvoice(p)}
-                                className="px-3 py-1 bg-secondary text-secondary-foreground rounded text-sm hover:bg-muted shadow-sm"
+                                className="px-3 py-1 bg-secondary text-secondary-foreground rounded text-xs sm:text-sm hover:bg-muted shadow-sm cursor-pointer whitespace-nowrap"
                               >
                                 View Invoice
                               </button>
@@ -185,6 +255,14 @@ export default function InvoicesPage() {
                         )}
                       </tbody>
                     </table>
+                    </div>
+                    <Pagination
+                      currentPage={purchasesPage}
+                      totalItems={filteredPurchases?.length || 0}
+                      pageSize={PAGE_SIZE}
+                      onPageChange={setPurchasesPage}
+                    />
+                    </>
                   )}
                 </div>
               )}
@@ -195,16 +273,31 @@ export default function InvoicesPage() {
 
       {/* Sale Invoice Modal (POS Style) */}
       {selectedSaleInvoice && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 no-print overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 overflow-y-auto">
           <div className="bg-white rounded-lg shadow-xl max-w-4xl w-full max-h-[90vh] flex flex-col">
-            <div className="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
+            <div className="no-print p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
               <h2 className="text-xl font-bold">Customer Invoice</h2>
-              <div className="space-x-2">
-                  <button onClick={handlePrintSale} className="px-4 py-2 bg-primary text-white rounded font-medium shadow hover:bg-primary/90 flex items-center gap-2">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                    Download PDF
-                  </button>
-                <button onClick={() => setSelectedSaleInvoice(null)} className="px-4 py-2 border bg-white rounded font-medium">Close</button>
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                <button 
+                  onClick={handlePrintSale} 
+                  className="px-4 py-2 bg-primary text-white rounded-lg font-medium shadow-sm hover:bg-primary/90 inline-flex items-center gap-2 text-sm cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                  Download PDF
+                </button>
+                <button 
+                  onClick={() => window.print()} 
+                  className="px-4 py-2 bg-emerald-600 text-white rounded-lg font-medium shadow-sm hover:bg-emerald-700 inline-flex items-center gap-2 text-sm cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                  Print
+                </button>
+                <button 
+                  onClick={() => setSelectedSaleInvoice(null)} 
+                  className="px-4 py-2 border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 rounded-lg font-medium text-sm cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  Close
+                </button>
               </div>
             </div>
             
@@ -213,16 +306,34 @@ export default function InvoicesPage() {
                 {/* Header */}
                 <div className="flex justify-between items-start mb-6">
                   <div className="flex flex-col items-start gap-2">
-                    {selectedSaleInvoice.shop?.logo && (
-                      <img src={getImageUrl(selectedSaleInvoice.shop.logo)} alt="Shop Logo" className="w-24 h-24 rounded border-2 border-primary object-contain p-1" />
+                    {(selectedSaleInvoice.shop?.logo || (shops && shops[0]?.logo)) && (
+                      <img 
+                        src={getImageUrl(selectedSaleInvoice.shop?.logo || shops?.[0]?.logo)} 
+                        alt="Shop Logo" 
+                        className="w-24 h-24 rounded border-2 border-primary object-contain p-1" 
+                      />
                     )}
-                    <h2 className="text-3xl font-bold text-primary uppercase tracking-wide">{selectedSaleInvoice.shop?.name || 'Al-Amin POS'}</h2>
+                    <h2 className="text-3xl font-bold text-primary uppercase tracking-wide">
+                      {selectedSaleInvoice.shop?.name || shops?.[0]?.name || 'My Showroom'}
+                    </h2>
                   </div>
                   <div className="text-right text-sm text-gray-800 flex flex-col items-end">
-                    <p className="whitespace-pre-line">{selectedSaleInvoice.shop?.address || '123 Super Market, Dhaka, Bangladesh'}</p>
-                    <p className="font-bold text-primary mt-1">Phone: {selectedSaleInvoice.shop?.phone || '+880 1234 56789'}</p>
-                    {selectedSaleInvoice.shop?.phone2 && <p className="font-bold">Phone 2: {selectedSaleInvoice.shop.phone2}</p>}
-                    {selectedSaleInvoice?.shop?.email && <p>Email: {selectedSaleInvoice.shop.email}</p>}
+                    <p className="whitespace-pre-line">
+                      {selectedSaleInvoice.shop?.address || shops?.[0]?.address || ''}
+                    </p>
+                    {(selectedSaleInvoice.shop?.phone || shops?.[0]?.phone) && (
+                      <p className="font-bold text-primary mt-1">
+                        Phone: {selectedSaleInvoice.shop?.phone || shops?.[0]?.phone}
+                      </p>
+                    )}
+                    {(selectedSaleInvoice.shop?.phone2 || shops?.[0]?.phone2) && (
+                      <p className="font-bold">
+                        Phone 2: {selectedSaleInvoice.shop?.phone2 || shops?.[0]?.phone2}
+                      </p>
+                    )}
+                    {(selectedSaleInvoice.shop?.email || shops?.[0]?.email) && (
+                      <p>Email: {selectedSaleInvoice.shop?.email || shops?.[0]?.email}</p>
+                    )}
                   </div>
                 </div>
 
@@ -267,7 +378,7 @@ export default function InvoicesPage() {
                   </div>
                   <div className="w-1/4">
                     <p className="font-bold mb-1 text-gray-600">Salesperson:</p>
-                    <p>{selectedSaleInvoice.seller?.name || 'Unknown'}</p>
+                    <p>{selectedSaleInvoice.sellerName || selectedSaleInvoice.seller?.name || 'Administrator'}</p>
                   </div>
                 </div>
 
@@ -291,8 +402,8 @@ export default function InvoicesPage() {
 
                         </td>
                         <td className="py-3 px-4 text-gray-700 text-center">{item.quantity}</td>
-                        <td className="py-3 px-4 text-gray-700 text-right">৳ {item.unitPrice.toFixed(2)}</td>
-                        <td className="py-3 px-4 text-gray-800 font-semibold text-right">৳ {item.total.toFixed(2)}</td>
+                        <td className="py-3 px-4 text-gray-700 text-right">৳ {Number(item.unitPrice || 0).toFixed(2)}</td>
+                        <td className="py-3 px-4 text-gray-800 font-semibold text-right">৳ {Number(item.total || 0).toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -311,9 +422,11 @@ export default function InvoicesPage() {
                           <tbody>
                             {selectedSaleInvoice.payments.map((pm: any) => (
                               <tr key={pm.id} className="border-b border-gray-100 last:border-0">
-                                <td className="py-1 text-gray-600">{new Date(pm.createdAt).toLocaleDateString('en-GB')}</td>
+                                <td className="py-1 text-gray-600">
+                                  {pm.date || pm.createdAt ? new Date(pm.date || pm.createdAt).toLocaleDateString('en-GB') : 'N/A'}
+                                </td>
                                 <td className="py-1 text-gray-600">{pm.paymentMethod}</td>
-                                <td className="py-1 text-right font-semibold text-green-600">৳ {pm.amount.toFixed(2)}</td>
+                                <td className="py-1 text-right font-semibold text-green-600">৳ {Number(pm.amount || 0).toFixed(2)}</td>
                               </tr>
                             ))}
                           </tbody>
@@ -326,32 +439,32 @@ export default function InvoicesPage() {
                   <div className="w-[45%]">
                     <div className="flex justify-between py-2 bg-gray-50 px-2 border-b border-white">
                       <span>Subtotal</span>
-                      <span>৳ {selectedSaleInvoice.totalAmount.toFixed(2)}</span>
+                      <span>৳ {Number(selectedSaleInvoice.totalAmount || 0).toFixed(2)}</span>
                     </div>
                     {selectedSaleInvoice.discount > 0 && (
                       <div className="flex justify-between py-2 px-2 border-b border-white">
                         <span>Discount</span>
-                        <span className="text-red-500">- ৳ {selectedSaleInvoice.discount.toFixed(2)}</span>
+                        <span className="text-red-500">- ৳ {Number(selectedSaleInvoice.discount || 0).toFixed(2)}</span>
                       </div>
                     )}
                     {selectedSaleInvoice.vat > 0 && (
                       <div className="flex justify-between py-2 px-2 border-b border-white">
                         <span>VAT</span>
-                        <span>+ ৳ {selectedSaleInvoice.vat.toFixed(2)}</span>
+                        <span>+ ৳ {Number(selectedSaleInvoice.vat || 0).toFixed(2)}</span>
                       </div>
                     )}
                     <div className="flex justify-between py-2 px-2 text-primary font-bold border-b border-gray-300 text-lg mt-2">
                       <span>Net Total</span>
-                      <span>৳ {selectedSaleInvoice.netTotal.toFixed(2)}</span>
+                      <span>৳ {Number(selectedSaleInvoice.netTotal || 0).toFixed(2)}</span>
                     </div>
                     <div className="flex justify-between py-2 px-2 border-b border-gray-300 text-green-700">
                       <span className="font-semibold">Paid Amount</span>
-                      <span className="font-bold">৳ {selectedSaleInvoice.paid.toFixed(2)}</span>
+                      <span className="font-bold">৳ {Number(selectedSaleInvoice.paid || 0).toFixed(2)}</span>
                     </div>
                     {selectedSaleInvoice.due > 0 && (
                       <div className="flex justify-between py-2 px-2 font-bold text-red-600">
                         <span>Due Amount</span>
-                        <span>৳ {selectedSaleInvoice.due.toFixed(2)}</span>
+                        <span>৳ {Number(selectedSaleInvoice.due || 0).toFixed(2)}</span>
                       </div>
                     )}
                     
@@ -369,7 +482,7 @@ export default function InvoicesPage() {
                     <li>Goods sold are not returnable without a valid receipt.</li>
                     <li>Warranty claims (if applicable) must be accompanied by the original invoice.</li>
                     <li>Please check your items carefully before leaving the premises.</li>
-                    <li>Thank you for choosing {selectedSaleInvoice.shop?.name || 'Al-Amin POS'}! We appreciate your business.</li>
+                    <li>Thank you for choosing {selectedSaleInvoice.shop?.name || shops?.[0]?.name || 'My Showroom'}! We appreciate your business.</li>
                   </ul>
                   <p className="text-center text-xs text-gray-400 mt-6">Powered by Al-amin POS</p>
                 </div>
@@ -381,19 +494,29 @@ export default function InvoicesPage() {
 
       {/* Purchase Invoice Modal */}
       {selectedPurchaseInvoice && (
-        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 no-print overflow-y-auto">
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 overflow-y-auto">
           <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col">
-            <div className="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
+            <div className="no-print p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
               <h2 className="text-xl font-bold">Supplier Invoice</h2>
-              <div className="space-x-2">
-                <button onClick={handlePrintPurchase} className="px-4 py-2 bg-primary text-primary-foreground rounded font-medium shadow">Print / PDF</button>
-                <button onClick={() => setSelectedPurchaseInvoice(null)} className="px-4 py-2 border bg-white rounded font-medium">Close</button>
+              <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                <button 
+                  onClick={handlePrintPurchase} 
+                  className="px-4 py-2 bg-primary text-white rounded-lg font-medium shadow-sm hover:bg-primary/90 inline-flex items-center gap-2 text-sm cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  Print / PDF
+                </button>
+                <button 
+                  onClick={() => setSelectedPurchaseInvoice(null)} 
+                  className="px-4 py-2 border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 rounded-lg font-medium text-sm cursor-pointer whitespace-nowrap transition-colors"
+                >
+                  Close
+                </button>
               </div>
             </div>
             
             <div className="p-8 overflow-y-auto text-black" id="print-section">
               <div className="text-center mb-8">
-                <h1 className="text-2xl font-bold">{selectedSaleInvoice?.shop?.name || 'AL-AMIN POS'}</h1>
+                <h1 className="text-2xl font-bold">{selectedPurchaseInvoice?.shop?.name || shops?.[0]?.name || 'My Showroom'}</h1>
                 <p className="text-gray-500">SUPPLIER PURCHASE INVOICE</p>
               </div>
               
@@ -430,8 +553,8 @@ export default function InvoicesPage() {
                         <td className="p-2">{idx + 1}</td>
                         <td className="p-2 font-medium">{item.product?.name}</td>
                         <td className="p-2 text-center">{item.quantity}</td>
-                        <td className="p-2 text-right">৳ {item.unitPrice.toFixed(2)}</td>
-                        <td className="p-2 text-right font-semibold">৳ {item.total.toFixed(2)}</td>
+                        <td className="p-2 text-right">৳ {Number(item.unitPrice || 0).toFixed(2)}</td>
+                        <td className="p-2 text-right font-semibold">৳ {Number(item.total || 0).toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -452,9 +575,11 @@ export default function InvoicesPage() {
                     <tbody>
                       {selectedPurchaseInvoice.payments?.map((payment: any) => (
                         <tr key={payment.id} className="border-b border-dashed">
-                          <td className="p-2">{new Date(payment.createdAt).toLocaleString()}</td>
+                          <td className="p-2">
+                            {payment.date || payment.createdAt ? new Date(payment.date || payment.createdAt).toLocaleString() : 'N/A'}
+                          </td>
                           <td className="p-2">{payment.paymentMethod}</td>
-                          <td className="p-2 text-right text-green-600 font-medium">৳ {payment.amount.toFixed(2)}</td>
+                          <td className="p-2 text-right text-green-600 font-medium">৳ {Number(payment.amount || 0).toFixed(2)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -466,15 +591,15 @@ export default function InvoicesPage() {
                 <div className="w-[300px]">
                   <div className="flex justify-between mb-2">
                     <span className="text-gray-600">Purchase Total:</span>
-                    <span className="font-semibold text-lg">৳ {selectedPurchaseInvoice.total.toFixed(2)}</span>
+                    <span className="font-semibold text-lg">৳ {Number(selectedPurchaseInvoice.total || 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between mb-2 border-b border-gray-200 pb-2">
                     <span className="text-gray-600">Total Paid:</span>
-                    <span className="font-semibold text-green-600 text-lg">৳ {selectedPurchaseInvoice.paid.toFixed(2)}</span>
+                    <span className="font-semibold text-green-600 text-lg">৳ {Number(selectedPurchaseInvoice.paid || 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between pt-2">
                     <span className="font-bold text-xl">Remaining Due:</span>
-                    <span className="font-bold text-xl text-red-600">৳ {selectedPurchaseInvoice.due.toFixed(2)}</span>
+                    <span className="font-bold text-xl text-red-600">৳ {Number(selectedPurchaseInvoice.due || 0).toFixed(2)}</span>
                   </div>
                 </div>
               </div>
@@ -483,27 +608,40 @@ export default function InvoicesPage() {
         </div>
       )}
 
+      <ConfirmModal
+        isOpen={Boolean(saleToReturn)}
+        title="Return / Cancel Invoice?"
+        message={`Are you sure you want to return invoice "${saleToReturn?.invoiceNo}"? All sold product quantities will be restored to inventory stock and any unpaid due will be cleared from the customer's balance.`}
+        confirmText="Yes, Return & Restore Stock"
+        cancelText="Keep Invoice"
+        variant="danger"
+        isLoading={isReturning}
+        onConfirm={handleConfirmReturn}
+        onCancel={() => setSaleToReturn(null)}
+      />
+
       {/* Print styles injected directly to apply only when printing */}
       <style dangerouslySetInnerHTML={{__html: `
         @media print {
           body * {
             visibility: hidden;
           }
-          #print-section, #print-section * {
+          #print-section, #print-section *, #invoice-print-section, #invoice-print-section * {
             visibility: visible;
           }
-          #print-section {
-            position: absolute;
+          #print-section, #invoice-print-section {
+            position: fixed;
             left: 0;
             top: 0;
             width: 100%;
-            padding: 20px;
+            padding: 15px;
+            background: #ffffff;
           }
           .no-print {
             display: none !important;
           }
         }
       `}} />
-    </div>
+    </AppLayout>
   );
 }

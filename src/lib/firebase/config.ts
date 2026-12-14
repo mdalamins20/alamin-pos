@@ -46,4 +46,4 @@ const auth: Auth = getAuth(app);
 
 export const isDemoConfig = !process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
 
-export { app, db, auth };
+export { app, db, auth, firebaseConfig };

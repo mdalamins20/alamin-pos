@@ -1,11 +1,14 @@
 import { createApi, fakeBaseQuery } from '@reduxjs/toolkit/query/react';
 import {
+  firestoreGetCompany,
+  firestoreUpdateCompany,
   firestoreGetProducts,
   firestoreGetProductByBarcode,
   firestoreCreateProduct,
   firestoreUpdateProduct,
   firestoreDeleteProduct,
   firestoreGetCustomers,
+  firestoreGetCustomer,
   firestoreCreateCustomer,
   firestoreGetCategories,
   firestoreCreateCategory,
@@ -32,6 +35,7 @@ import {
   firestoreGetSales,
   firestoreGetDues,
   firestorePayDue,
+  firestoreReturnSale,
   firestoreGetDashboardStats,
   firestoreGetSalesReport,
   firestoreGetSettings,
@@ -58,6 +62,10 @@ const extractShopId = (arg: QueryFilter): string | undefined => {
 export const apiSlice = createApi({
   reducerPath: 'api',
   baseQuery: fakeBaseQuery(),
+  keepUnusedDataFor: 1800,
+  refetchOnFocus: false,
+  refetchOnReconnect: false,
+  refetchOnMountOrArgChange: false,
   tagTypes: [
     'Product',
     'Customer',
@@ -72,6 +80,7 @@ export const apiSlice = createApi({
     'Expenses',
     'Supplier',
     'AuthProfile',
+    'Company',
   ],
   endpoints: (builder) => ({
     // PRODUCTS
@@ -147,8 +156,11 @@ export const apiSlice = createApi({
     getCustomer: builder.query<any, IdType>({
       queryFn: async (id) => {
         try {
-          const customers = await firestoreGetCustomers();
-          const cust = customers.find((c) => String(c.id) === String(id));
+          let cust = await firestoreGetCustomer(String(id));
+          if (!cust) {
+            const customers = await firestoreGetCustomers();
+            cust = customers.find((c) => String(c.id) === String(id)) || null;
+          }
           if (!cust) return { data: null };
           const sales = await firestoreGetSales();
           const custSales = sales.filter((s) => String(s.customerId) === String(id));
@@ -266,17 +278,19 @@ export const apiSlice = createApi({
       },
       providesTags: ['Sale'],
     }),
-    getDashboardData: builder.query<any, QueryFilter>({
+    getDashboardData: builder.query<any, any>({
       queryFn: async (arg) => {
         try {
           const shopId = extractShopId(arg);
-          const data = await firestoreGetDashboardStats(shopId);
+          const startDate = typeof arg === 'object' ? arg?.startDate : undefined;
+          const endDate = typeof arg === 'object' ? arg?.endDate : undefined;
+          const data = await firestoreGetDashboardStats(shopId, startDate, endDate);
           return { data };
         } catch (e: any) {
           return { error: { message: e?.message || 'Error loading dashboard stats' } };
         }
       },
-      providesTags: ['Dashboard', 'Sale', 'Product'],
+      providesTags: ['Dashboard', 'Sale', 'Product', 'Expenses'],
     }),
     getDues: builder.query<any, QueryFilter>({
       queryFn: async (arg) => {
@@ -301,6 +315,17 @@ export const apiSlice = createApi({
       },
       invalidatesTags: ['Sale', 'Customer', 'Dashboard'],
     }),
+    returnSale: builder.mutation<any, { id: IdType; reason?: string }>({
+      queryFn: async ({ id, reason }) => {
+        try {
+          const data = await firestoreReturnSale(String(id), reason);
+          return { data };
+        } catch (e: any) {
+          return { error: { message: e?.message || 'Error returning sale' } };
+        }
+      },
+      invalidatesTags: ['Sale', 'Product', 'Customer', 'Dashboard'],
+    }),
 
     // SETTINGS
     getSettings: builder.query<any, QueryFilter>({
@@ -314,7 +339,7 @@ export const apiSlice = createApi({
       },
       providesTags: ['Setting'],
     }),
-    updateSettings: builder.mutation<any, Record<string, string>>({
+    updateSettings: builder.mutation<any, Record<string, any>>({
       queryFn: async (body) => {
         try {
           const data = await firestoreUpdateSettings(body);
@@ -323,7 +348,31 @@ export const apiSlice = createApi({
           return { error: { message: e?.message || 'Error saving settings' } };
         }
       },
-      invalidatesTags: ['Setting'],
+      invalidatesTags: ['Setting', 'Company', 'AuthProfile'],
+    }),
+
+    // COMPANY (Tenant Profile)
+    getCompany: builder.query<any, QueryFilter>({
+      queryFn: async () => {
+        try {
+          const data = await firestoreGetCompany();
+          return { data };
+        } catch (e: any) {
+          return { error: { message: e?.message || 'Error loading company' } };
+        }
+      },
+      providesTags: ['Company'],
+    }),
+    updateCompany: builder.mutation<any, Record<string, any>>({
+      queryFn: async (body) => {
+        try {
+          const data = await firestoreUpdateCompany(body);
+          return { data };
+        } catch (e: any) {
+          return { error: { message: e?.message || 'Error updating company' } };
+        }
+      },
+      invalidatesTags: ['Company', 'AuthProfile', 'Setting'],
     }),
 
     // SHOPS & USERS
@@ -538,7 +587,7 @@ export const apiSlice = createApi({
           return { error: { message: e?.message || 'Error recording expense' } };
         }
       },
-      invalidatesTags: ['Expenses'],
+      invalidatesTags: ['Expenses', 'Dashboard'],
     }),
     deleteExpense: builder.mutation<any, IdType>({
       queryFn: async (id) => {
@@ -549,7 +598,7 @@ export const apiSlice = createApi({
           return { error: { message: e?.message || 'Error deleting expense' } };
         }
       },
-      invalidatesTags: ['Expenses'],
+      invalidatesTags: ['Expenses', 'Dashboard'],
     }),
 
     // PURCHASES & SUPPLIERS
@@ -629,6 +678,7 @@ export const {
   useGetSalesReportQuery,
   useGetDuesQuery,
   usePayDueMutation,
+  useReturnSaleMutation,
   useGetSettingsQuery,
   useUpdateSettingsMutation,
   useGetUsersQuery,
@@ -658,4 +708,6 @@ export const {
   usePayPurchaseDueMutation,
   useGetSalesQuery,
   useGetUserSalesQuery,
+  useGetCompanyQuery,
+  useUpdateCompanyMutation,
 } = apiSlice;

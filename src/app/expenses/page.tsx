@@ -2,22 +2,35 @@
 import AppLayout from '@/components/AppLayout';
 
 import { useState, useEffect } from 'react';
-import Sidebar from '../../components/Sidebar';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
-import { useGetExpensesQuery, useCreateExpenseMutation, useDeleteExpenseMutation, useGetShopsQuery } from '../../store/apiSlice';
+import { ConfirmModal } from '../../components/ui/confirm-modal';
+import { canPerform } from '../../lib/permissions';
+import {
+  useGetExpensesQuery,
+  useCreateExpenseMutation,
+  useDeleteExpenseMutation,
+  useGetShopsQuery,
+  useGetAuthProfileQuery,
+} from '../../store/apiSlice';
 import toast from 'react-hot-toast';
 
 export default function ExpensesPage() {
   const { data: expenses, isLoading } = useGetExpensesQuery();
   const { data: shops } = useGetShopsQuery({});
+  const { data: profile } = useGetAuthProfileQuery({});
   const [createExpense] = useCreateExpenseMutation();
   const [deleteExpense] = useDeleteExpenseMutation();
 
+  const canDeleteExpense = canPerform(profile, 'Expenses', 'delete');
+
   const [showAddModal, setShowAddModal] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
   const [newExpense, setNewExpense] = useState({ title: '', amount: '', description: '', shopId: '' });
   const [search, setSearch] = useState('');
   const [selectedShops, setSelectedShops] = useState<number[]>([]);
+  const [expenseToDelete, setExpenseToDelete] = useState<{ id: any; title: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem('selectedShops');
@@ -46,6 +59,8 @@ export default function ExpensesPage() {
 
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
+    setIsSaving(true);
     try {
       await createExpense({
         title: newExpense.title,
@@ -58,24 +73,28 @@ export default function ExpensesPage() {
       toast.success('Expense added successfully');
     } catch (err) {
       toast.error('Failed to add expense');
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const handleDelete = async (id: any) => {
-    if (confirm('Are you sure you want to delete this expense?')) {
-      try {
-        await deleteExpense(id).unwrap();
-        toast.success('Expense deleted successfully');
-      } catch (err) {
-        toast.error('Failed to delete expense');
-      }
+  const handleConfirmDelete = async () => {
+    if (!expenseToDelete) return;
+    setIsDeleting(true);
+    try {
+      await deleteExpense(expenseToDelete.id).unwrap();
+      toast.success('Expense deleted successfully');
+    } catch (err) {
+      toast.error('Failed to delete expense');
+    } finally {
+      setIsDeleting(false);
+      setExpenseToDelete(null);
     }
   };
 
   return (
-    <div className="flex h-screen w-full bg-background">
-      <Sidebar />
-      <div className="flex-1 p-8 overflow-y-auto">
+    <AppLayout>
+      <div className="flex-1 p-4 sm:p-8 overflow-y-auto">
         <div className="flex justify-between items-center mb-6">
           <h1 className="text-3xl font-bold text-foreground">Expenses</h1>
           <button 
@@ -118,18 +137,26 @@ export default function ExpensesPage() {
                   <tbody>
                     {filteredExpenses.map((exp: any) => (
                       <tr key={exp.id} className="border-b hover:bg-muted/30">
-                        <td className="py-3 px-4 text-sm">{new Date(exp.createdAt).toLocaleDateString()}</td>
+                        <td className="py-3 px-4 text-sm">
+                          {exp.date || exp.createdAt ? new Date(exp.date || exp.createdAt).toLocaleDateString() : 'N/A'}
+                        </td>
                         <td className="py-3 px-4 font-medium">{exp.title}</td>
                         <td className="py-3 px-4 text-muted-foreground text-sm">{exp.description || '-'}</td>
-                        <td className="py-3 px-4 text-sm">{exp.shop?.name || 'Default'}</td>
-                        <td className="py-3 px-4 font-bold text-right text-destructive">৳ {exp.amount.toFixed(2)}</td>
+                        <td className="py-3 px-4 text-sm">
+                          {exp.shop?.name || shops?.find((s: any) => String(s.id) === String(exp.shopId))?.name || 'Default'}
+                        </td>
+                        <td className="py-3 px-4 font-bold text-right text-destructive">৳ {Number(exp.amount || 0).toFixed(2)}</td>
                         <td className="py-3 px-4 text-center">
-                          <button 
-                            onClick={() => handleDelete(exp.id)}
-                            className="text-xs text-destructive hover:underline px-2 py-1"
-                          >
-                            Delete
-                          </button>
+                          {canDeleteExpense ? (
+                            <button 
+                              onClick={() => setExpenseToDelete({ id: exp.id, title: exp.title })}
+                              className="text-xs text-destructive hover:underline px-2 py-1 cursor-pointer"
+                            >
+                              Delete
+                            </button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">View Only</span>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -141,8 +168,8 @@ export default function ExpensesPage() {
         </Card>
 
         {showAddModal && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <Card className="w-full max-w-md shadow-lg animate-in fade-in zoom-in-95 duration-200">
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <Card className="w-full max-w-md max-h-[90vh] overflow-y-auto shadow-lg animate-in fade-in zoom-in-95 duration-200">
               <CardHeader>
                 <CardTitle>Record New Expense</CardTitle>
               </CardHeader>
@@ -177,7 +204,9 @@ export default function ExpensesPage() {
                   )}
                   <div className="flex justify-end gap-3 pt-4 border-t">
                     <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 border rounded-md hover:bg-muted transition-colors">Cancel</button>
-                    <button type="submit" className="px-4 py-2 bg-primary text-primary-foreground font-semibold rounded-md shadow hover:bg-primary/90 transition-colors">Save Expense</button>
+                    <button type="submit" disabled={isSaving} className="px-4 py-2 bg-primary text-primary-foreground font-semibold rounded-md shadow hover:bg-primary/90 transition-colors cursor-pointer disabled:opacity-50">
+                      {isSaving ? 'Saving...' : 'Save Expense'}
+                    </button>
                   </div>
                 </form>
               </CardContent>
@@ -185,6 +214,15 @@ export default function ExpensesPage() {
           </div>
         )}
       </div>
-    </div>
+      <ConfirmModal
+          isOpen={!!expenseToDelete}
+          title="Delete Expense"
+          message={`Are you sure you want to delete the expense "${expenseToDelete?.title}"? This action cannot be undone.`}
+          confirmText="Delete Expense"
+          isLoading={isDeleting}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setExpenseToDelete(null)}
+        />
+      </AppLayout>
   );
 }

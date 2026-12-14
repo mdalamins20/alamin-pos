@@ -1,5 +1,19 @@
+export interface Company {
+  id: string;
+  name: string;
+  ownerId: string;
+  ownerName?: string;
+  ownerEmail?: string;
+  phone?: string;
+  address?: string;
+  logo?: string;
+  createdAt?: any;
+  updatedAt?: any;
+}
+
 export interface Shop {
   id: string;
+  companyId?: string;
   name: string;
   address?: string;
   phone?: string;
@@ -14,6 +28,9 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  companyId?: string;
+  companyName?: string;
+  isOwner?: boolean;
   roleId?: number;
   role: any;
   shopId?: string;
@@ -49,8 +66,10 @@ export interface Product {
   stock: number;
   categoryId?: string;
   categoryName?: string;
+  category?: Category;
   brandId?: string;
   brandName?: string;
+  brand?: Brand;
   shopId: string;
   colorVariant?: string;
   sizeVariant?: string;
@@ -94,6 +113,7 @@ export interface Sale {
   id: string;
   invoiceNo: string;
   shopId: string;
+  shop?: Shop;
   customerId?: string;
   customerName?: string;
   customerPhone?: string;

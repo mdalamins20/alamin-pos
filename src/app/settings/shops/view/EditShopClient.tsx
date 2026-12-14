@@ -2,14 +2,17 @@
 import AppLayout from '@/components/AppLayout';
 
 import { useState, useEffect } from 'react';
-import { useRouter, useParams } from 'next/navigation';
-import Sidebar from '../../../../components/Sidebar';
+import { useRouter } from 'next/navigation';
+import { useDynamicRouteId } from '../../../../lib/useDynamicRouteId';
 import { Card, CardContent, CardHeader, CardTitle } from '../../../../components/ui/card';
+import { ConfirmModal } from '../../../../components/ui/confirm-modal';
 import { Input } from '../../../../components/ui/input';
 import toast from 'react-hot-toast';
 import { 
   useGetShopByIdQuery, 
   useUpdateShopMutation,
+  useGetCategoriesQuery,
+  useCreateCategoryMutation,
   useUpdateCategoryMutation,
   useDeleteCategoryMutation
 } from '../../../../store/apiSlice';
@@ -17,11 +20,12 @@ import { fileToBase64 } from '../../../../lib/utils';
 
 export default function EditShopPage() {
   const router = useRouter();
-  const { id } = useParams();
-  const shopId = Array.isArray(id) ? id[0] : id;
+  const shopId = useDynamicRouteId();
 
   const { data: shop, isLoading, refetch } = useGetShopByIdQuery(shopId, { skip: !shopId });
+  const { data: shopCategories } = useGetCategoriesQuery({ shopId }, { skip: !shopId });
   const [updateShop] = useUpdateShopMutation();
+  const [createCategory] = useCreateCategoryMutation();
   const [updateCategory] = useUpdateCategoryMutation();
   const [deleteCategory] = useDeleteCategoryMutation();
 
@@ -40,6 +44,8 @@ export default function EditShopPage() {
   
   const [editingCatId, setEditingCatId] = useState<string | number | null>(null);
   const [editingCatName, setEditingCatName] = useState('');
+  const [categoryToDelete, setCategoryToDelete] = useState<{ id: string | number; name: string } | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     if (shop) {
@@ -55,10 +61,19 @@ export default function EditShopPage() {
     }
   }, [shop]);
 
-  const handleAddNewCategory = () => {
+  const handleAddNewCategory = async () => {
     if (!newCategoryInput.trim()) return;
-    setNewCategories([...newCategories, { name: newCategoryInput, description: '' }]);
-    setNewCategoryInput('');
+    try {
+      await createCategory({ 
+        name: newCategoryInput.trim(), 
+        shopId: shopId,
+        description: '' 
+      }).unwrap();
+      setNewCategoryInput('');
+      toast.success('Category added to Firestore successfully!');
+    } catch (err: any) {
+      toast.error(err?.data?.message || 'Failed to add category');
+    }
   };
 
   const handleRemoveNewCategory = (index: number) => {
@@ -76,14 +91,18 @@ export default function EditShopPage() {
     }
   };
 
-  const handleDeleteExistingCat = async (catId: string | number) => {
-    if (confirm('Are you sure you want to delete this category?')) {
-      try {
-        await deleteCategory(catId).unwrap();
-        refetch();
-      } catch (err: any) {
-        toast.error(err?.data?.message || 'Failed to delete category');
-      }
+  const handleConfirmDelete = async () => {
+    if (!categoryToDelete) return;
+    setIsDeleting(true);
+    try {
+      await deleteCategory(categoryToDelete.id).unwrap();
+      refetch();
+      toast.success(`Category "${categoryToDelete.name}" deleted successfully`);
+    } catch (err: any) {
+      toast.error(err?.data?.message || 'Failed to delete category');
+    } finally {
+      setIsDeleting(false);
+      setCategoryToDelete(null);
     }
   };
 
@@ -100,7 +119,7 @@ export default function EditShopPage() {
         phone2: shopForm.phone2.trim(),
         email: shopForm.email.trim(),
         logo: shopForm.logo || '',
-        categories: newCategories.length > 0 ? newCategories : undefined
+        categories: newCategories.length > 0 ? newCategories : []
       };
 
       await updateShop(submitData).unwrap();
@@ -113,21 +132,15 @@ export default function EditShopPage() {
     }
   };
 
-  if (isLoading) {
+  if (isLoading || !shopId) {
     return (
-      <div className="flex h-screen w-full bg-background">
-        <Sidebar />
-        <div className="flex-1 p-8 flex items-center justify-center">
-          <p className="text-xl">Loading shop data...</p>
-        </div>
-      </div>
+      <AppLayout><div className="flex-1 p-4 sm:p-8 flex items-center justify-center"><p className="text-xl">Loading shop data...</p></div></AppLayout>
     );
   }
 
   return (
-    <div className="flex h-screen w-full bg-background">
-      <Sidebar />
-      <div className="flex-1 p-8 overflow-y-auto">
+    <AppLayout>
+      <div className="flex-1 p-4 sm:p-8 overflow-y-auto">
         <div className="flex items-center gap-4 mb-6">
           <button onClick={() => router.push('/settings')} className="text-muted-foreground hover:text-foreground">
             &larr; Back to Settings
@@ -226,9 +239,9 @@ export default function EditShopPage() {
                 )}
 
                 {/* Display Existing Categories */}
-                <h4 className="text-sm font-semibold mb-3 border-b pb-2">Existing Categories ({existingCategories.length})</h4>
+                <h4 className="text-sm font-semibold mb-3 border-b pb-2">Existing Categories ({(shopCategories || existingCategories).length})</h4>
                 <div className="space-y-2 max-h-[300px] overflow-y-auto pr-2">
-                  {existingCategories.map((cat: any) => (
+                  {(shopCategories && shopCategories.length > 0 ? shopCategories : existingCategories).map((cat: any) => (
                     <div key={cat.id} className="flex justify-between items-center p-2 border rounded-md bg-card">
                       {editingCatId === cat.id ? (
                         <div className="flex flex-1 gap-2 mr-2">
@@ -251,13 +264,19 @@ export default function EditShopPage() {
                             >
                               Edit
                             </button>
-                            <button onClick={() => handleDeleteExistingCat(cat.id)} className="text-destructive hover:underline text-xs font-medium">Delete</button>
+                            <button 
+                              type="button"
+                              onClick={() => setCategoryToDelete({ id: cat.id, name: cat.name })} 
+                              className="text-destructive hover:underline text-xs font-medium cursor-pointer"
+                            >
+                              Delete
+                            </button>
                           </div>
                         </>
                       )}
                     </div>
                   ))}
-                  {existingCategories.length === 0 && (
+                  {(shopCategories || existingCategories).length === 0 && (
                     <p className="text-sm text-muted-foreground italic text-center py-4">No categories created yet.</p>
                   )}
                 </div>
@@ -275,7 +294,18 @@ export default function EditShopPage() {
             Save All Changes
           </button>
         </div>
+
+        {/* In-App Confirmation Modal */}
+        <ConfirmModal
+          isOpen={!!categoryToDelete}
+          title="Delete Category"
+          message={`Are you sure you want to delete the category "${categoryToDelete?.name}"? This action cannot be undone.`}
+          confirmText="Delete Category"
+          isLoading={isDeleting}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setCategoryToDelete(null)}
+        />
       </div>
-    </div>
+    </AppLayout>
   );
 }

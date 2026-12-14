@@ -25,6 +25,7 @@ export default function PurchasesPage() {
   const [createPurchase] = useCreatePurchaseMutation();
 
   const [showAddSupplierModal, setShowAddSupplierModal] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [newSupplier, setNewSupplier] = useState({ name: '', phone: '', address: '' });
 
   const [showAddPurchaseModal, setShowAddPurchaseModal] = useState(false);
@@ -43,12 +44,17 @@ export default function PurchasesPage() {
   
   const handleAddSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
+    setIsSubmitting(true);
     try {
       await createSupplier(newSupplier).unwrap();
       setShowAddSupplierModal(false);
       setNewSupplier({ name: '', phone: '', address: '' });
+      toast.success('Supplier added successfully!');
     } catch (err) {
       toast.error('Failed to add supplier');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -84,11 +90,12 @@ export default function PurchasesPage() {
 
   const handleCreatePurchase = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting) return;
     if (purchaseItems.length === 0) {
       toast.error('Please add at least one item to the purchase.');
       return;
     }
-    
+    setIsSubmitting(true);
     try {
       await createPurchase({
         supplierId: purchaseForm.supplierId,
@@ -105,14 +112,17 @@ export default function PurchasesPage() {
       setShowAddPurchaseModal(false);
       setPurchaseForm({ supplierId: '', paid: '' });
       setPurchaseItems([]);
+      toast.success('Purchase recorded & stock updated!');
     } catch (err) {
       toast.error('Failed to create purchase');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handlePayDue = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedPurchase || !payAmount) return;
+    if (isSubmitting || !selectedPurchase || !payAmount) return;
     
     const amount = parseFloat(payAmount);
     if (amount <= 0 || amount > selectedPurchase.due) {
@@ -120,6 +130,7 @@ export default function PurchasesPage() {
       return;
     }
 
+    setIsSubmitting(true);
     try {
       const result = await payPurchaseDue({ id: selectedPurchase.id, amount, paymentMethod }).unwrap();
       
@@ -135,9 +146,12 @@ export default function PurchasesPage() {
       setPaymentMethod('Cash');
       
       setShowInvoice(true);
+      toast.success('Supplier payment recorded!');
     } catch (err) {
       console.error(err);
       toast.error('Failed to record payment.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -186,7 +200,7 @@ export default function PurchasesPage() {
           </CardHeader>
           <CardContent>
             {viewMode === 'purchases' && (
-              <div>
+              <div className="overflow-x-auto">
                 {isLoadingPurchases ? <p>Loading...</p> : (
                   <table className="w-full text-left border-collapse">
                     <thead>
@@ -202,11 +216,11 @@ export default function PurchasesPage() {
                     <tbody>
                       {purchases?.map((p: any) => (
                         <tr key={p.id} className="border-b hover:bg-muted/30">
-                          <td className="py-2 px-4">{new Date(p.createdAt).toLocaleDateString()}</td>
+                          <td className="py-2 px-4">{p.createdAt ? new Date(p.createdAt).toLocaleDateString() : 'N/A'}</td>
                           <td className="py-2 px-4">{p.supplier?.name}</td>
-                          <td className="py-2 px-4 text-right font-semibold">৳ {p.total.toFixed(2)}</td>
-                          <td className="py-2 px-4 text-right text-green-600">৳ {p.paid.toFixed(2)}</td>
-                          <td className="py-2 px-4 text-right text-red-600">৳ {p.due.toFixed(2)}</td>
+                          <td className="py-2 px-4 text-right font-semibold">৳ {Number(p.total || 0).toFixed(2)}</td>
+                          <td className="py-2 px-4 text-right text-green-600">৳ {Number(p.paid || 0).toFixed(2)}</td>
+                          <td className="py-2 px-4 text-right text-red-600">৳ {Number(p.due || 0).toFixed(2)}</td>
                           <td className="py-2 px-4 text-center">
                             <span className={`px-2 py-1 text-xs rounded-full ${p.due > 0 ? 'bg-red-100 text-red-800 cursor-pointer hover:bg-red-200' : 'bg-green-100 text-green-800'}`}
                                   onClick={() => {
@@ -231,7 +245,7 @@ export default function PurchasesPage() {
             )}
 
             {viewMode === 'suppliers' && (
-              <div>
+              <div className="overflow-x-auto">
                 {isLoadingSuppliers ? <p>Loading...</p> : (
                   <table className="w-full text-left border-collapse">
                     <thead>
@@ -262,8 +276,8 @@ export default function PurchasesPage() {
 
         {/* Add Supplier Modal */}
         {showAddSupplierModal && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <Card className="w-full max-w-md">
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <Card className="w-full max-w-md max-h-[90vh] overflow-y-auto">
               <CardHeader>
                 <CardTitle>Add New Supplier</CardTitle>
               </CardHeader>
@@ -299,7 +313,7 @@ export default function PurchasesPage() {
                 <CardTitle>Record New Purchase</CardTitle>
               </CardHeader>
               <CardContent className="flex-1 overflow-y-auto p-6 space-y-6">
-                <form id="purchaseForm" onSubmit={handleCreatePurchase} className="grid grid-cols-2 gap-6">
+                <form id="purchaseForm" onSubmit={handleCreatePurchase} className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
                   <div>
                     <label className="text-sm font-medium block mb-1">Select Supplier *</label>
                     <select 
@@ -363,7 +377,7 @@ export default function PurchasesPage() {
                       </thead>
                       <tbody>
                         {purchaseItems.map((item) => {
-                          const p = products?.find((prod: any) => prod.id === item.productId);
+                          const p = products?.find((prod: any) => String(prod.id) === String(item.productId));
                           return (
                             <tr key={item.productId} className="border-t">
                               <td className="py-2 px-3 font-medium">{p?.name}</td>
@@ -409,7 +423,7 @@ export default function PurchasesPage() {
               </CardContent>
               <div className="p-4 border-t flex justify-end gap-3 bg-muted/10">
                 <button type="button" onClick={() => setShowAddPurchaseModal(false)} className="px-6 py-2 border rounded-md hover:bg-background">Cancel</button>
-                <button type="submit" form="purchaseForm" className="px-6 py-2 bg-primary text-primary-foreground font-semibold rounded-md shadow">Confirm Purchase</button>
+                <button type="submit" form="purchaseForm" disabled={isSubmitting} className="px-6 py-2 bg-primary text-primary-foreground font-semibold rounded-md shadow cursor-pointer disabled:opacity-50">{isSubmitting ? 'Saving...' : 'Confirm Purchase'}</button>
               </div>
             </Card>
           </div>
@@ -418,7 +432,7 @@ export default function PurchasesPage() {
         {/* Pay Supplier Due Modal */}
         {selectedPurchase && !showInvoice && (
           <div className="no-print fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <Card className="w-full max-w-md">
+            <Card className="w-full max-w-md max-h-[90vh] overflow-y-auto">
               <CardHeader className="border-b pb-4">
                 <CardTitle>Pay Supplier Due</CardTitle>
               </CardHeader>
@@ -484,13 +498,23 @@ export default function PurchasesPage() {
 
         {/* Purchase Invoice Modal */}
         {showInvoice && paidPurchaseRecord && (
-          <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 no-print overflow-y-auto">
+          <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4 overflow-y-auto">
             <div className="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] flex flex-col">
-              <div className="p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
+              <div className="no-print p-4 border-b flex justify-between items-center bg-gray-50 rounded-t-lg">
                 <h2 className="text-xl font-bold">Payment Receipt</h2>
-                <div className="space-x-2">
-                  <button onClick={handlePrint} className="px-4 py-2 bg-primary text-primary-foreground rounded font-medium shadow">Print Receipt</button>
-                  <button onClick={() => setShowInvoice(false)} className="px-4 py-2 border bg-white rounded font-medium">Close</button>
+                <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                  <button 
+                    onClick={handlePrint} 
+                    className="px-4 py-2 bg-primary text-primary-foreground rounded-lg font-medium shadow-sm hover:bg-primary/90 inline-flex items-center gap-2 text-sm cursor-pointer whitespace-nowrap transition-colors"
+                  >
+                    Print Receipt
+                  </button>
+                  <button 
+                    onClick={() => setShowInvoice(false)} 
+                    className="px-4 py-2 border border-gray-300 bg-white hover:bg-gray-100 text-gray-700 rounded-lg font-medium text-sm cursor-pointer whitespace-nowrap transition-colors"
+                  >
+                    Close
+                  </button>
                 </div>
               </div>
               
@@ -517,7 +541,7 @@ export default function PurchasesPage() {
                   <h3 className="font-bold text-lg border-b pb-2 mb-4">Current Payment Details</h3>
                   <div className="flex justify-between mb-2">
                     <span>Amount Paid:</span>
-                    <span className="font-bold text-lg">৳ {currentPaymentRecord?.amount.toFixed(2)}</span>
+                    <span className="font-bold text-lg">৳ {Number(currentPaymentRecord?.amount || 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between mb-2">
                     <span>Payment Method:</span>
@@ -542,9 +566,9 @@ export default function PurchasesPage() {
                     <tbody>
                       {paidPurchaseRecord.payments?.map((payment: any) => (
                         <tr key={payment.id} className="border-b">
-                          <td className="p-2">{new Date(payment.createdAt).toLocaleString()}</td>
+                          <td className="p-2">{payment.date || payment.createdAt ? new Date(payment.date || payment.createdAt).toLocaleString() : 'N/A'}</td>
                           <td className="p-2">{payment.paymentMethod}</td>
-                          <td className="p-2 text-right">৳ {payment.amount.toFixed(2)}</td>
+                          <td className="p-2 text-right">৳ {Number(payment.amount || 0).toFixed(2)}</td>
                         </tr>
                       ))}
                       {(!paidPurchaseRecord.payments || paidPurchaseRecord.payments.length === 0) && (
@@ -559,15 +583,15 @@ export default function PurchasesPage() {
                 <div className="bg-gray-50 p-4 rounded-lg">
                   <div className="flex justify-between mb-2">
                     <span className="text-gray-600">Original Purchase Total:</span>
-                    <span className="font-semibold">৳ {paidPurchaseRecord.total.toFixed(2)}</span>
+                    <span className="font-semibold">৳ {Number(paidPurchaseRecord.total || 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between mb-2">
                     <span className="text-gray-600">Total Paid (Till Date):</span>
-                    <span className="font-semibold text-green-600">৳ {paidPurchaseRecord.paid.toFixed(2)}</span>
+                    <span className="font-semibold text-green-600">৳ {Number(paidPurchaseRecord.paid || 0).toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between pt-2 border-t border-gray-300">
                     <span className="font-bold text-lg">Remaining Due:</span>
-                    <span className="font-bold text-lg text-red-600">৳ {paidPurchaseRecord.due.toFixed(2)}</span>
+                    <span className="font-bold text-lg text-red-600">৳ {Number(paidPurchaseRecord.due || 0).toFixed(2)}</span>
                   </div>
                 </div>
               </div>

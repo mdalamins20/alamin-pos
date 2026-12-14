@@ -1,0 +1,32 @@
+{
+  "releases": [
+    {
+      "id": "v2.1.0",
+      "version": "2.1.0",
+      "date": "2026-12-14",
+      "title": "Smart Cash Balance, Ultra-Fast Navigation & Multi-Showroom Upgrades",
+      "summary": "A major upgrade focused on accurate cash accounting, instant zero-reload navigation, staff email/password login, and private multi-showroom security.",
+      "newFeatures": [
+        "Cash in Hand (Total Balance) spotlight card on Dashboard showing live net cash (Total Sales & Due Collections minus Expenses) plus daily Cash Balance column in the financial ledger.",
+        "Staff Email & Password login creation directly from Users Management without logging out the Admin, alongside Google Sign-In.",
+        "Dedicated full-page Add & Edit Product workspace with live image preview, barcode/SKU support, and full-size POS product photos.",
+        "Automatic PDF invoice download on sale completion with instant Print Invoice modal and Sale Return / Cancellation with automatic stock & due restoration.",
+        "Private Multi-Tenant SaaS architecture with Google Sign-In, Company Onboarding, Cloud JSON Backup & Restore, and offline-mode detection.",
+        "Dynamic What's New release notification popup after every new app update."
+      ],
+      "fixes": [
+        "Fixed full-page reload, Sidebar active highlight loss, and Sidebar scroll jump when switching between POS pages.",
+        "Fixed duplicate sales order creation on repeated clicks and resolved blank PDF / print modal layout issues.",
+        "Fixed customer due payment receipts showing N/A payment method and Invalid Date.",
+        "Fixed showroom name, phone, address, and logo printing on invoices and aligned custom shop categories with Firebase.",
+        "Fixed static route navigation errors on Customer, Product, Shop, and User detail pages.",
+        "Fixed login/onboarding race condition for newly invited staff members and restored the Delete User confirmation dialog."
+      ],
+      "improvements": [
+        "Added per-company in-memory cloud cache and 30-minute RTK Query caching — cutting redundant Firebase reads by over 90% to stay comfortably within the free tier.",
+        "Redesigned Dashboard with modern Bento KPI layout, live Revenue vs Net Profit chart, and quick action shortcuts (New POS Sale, Add Product, Dues, Expense).",
+        "Added manual Sync Cloud Data button in Sidebar footer for instant on-demand cloud refresh."
+      ]
+    }
+  ]
+}

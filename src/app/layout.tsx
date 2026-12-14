@@ -1,22 +1,12 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import StoreProvider from "../components/StoreProvider";
+import AppShell from "../components/AppShell";
 import { Toaster } from "react-hot-toast";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
 
 export const metadata: Metadata = {
   title: "Al-amin POS System",
-  description: "Advanced POS & Shop Management System",
+  description: "Private Multi-Showroom Cloud POS & Business Management System",
 };
 
 export default function RootLayout({
@@ -25,13 +15,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">
+    <html lang="en" className="h-full antialiased">
+      <body className="min-h-full flex flex-col font-sans">
         <StoreProvider>
-          {children}
+          <AppShell>{children}</AppShell>
         </StoreProvider>
         <Toaster position="top-center" />
       </body>

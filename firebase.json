@@ -1,0 +1,56 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "hosting": {
+    "public": "out",
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "/inventory/new",
+        "destination": "/inventory/new.html"
+      },
+      {
+        "source": "/inventory/**",
+        "destination": "/inventory/view.html"
+      },
+      {
+        "source": "/customers/**",
+        "destination": "/customers/view.html"
+      },
+      {
+        "source": "/settings/shops/new",
+        "destination": "/settings/shops/new.html"
+      },
+      {
+        "source": "/settings/shops/**",
+        "destination": "/settings/shops/view.html"
+      },
+      {
+        "source": "/users/**",
+        "destination": "/users/view.html"
+      }
+    ]
+  },
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Al-amin POS",
+        "supportEmail": "alaminkhalefa50@gmail.com",
+        "authorizedRedirectUris": [
+          "https://al-amin-pos.firebaseapp.com/__/auth/handler",
+          "https://al-amin-pos.web.app",
+          "http://localhost:3005",
+          "http://localhost:3000"
+        ]
+      }
+    }
+  }
+}
