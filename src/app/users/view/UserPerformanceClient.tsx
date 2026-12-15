@@ -10,7 +10,7 @@ import { downloadInvoicePDF } from '../../../utils/pdfGenerator';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell, ReferenceLine } from 'recharts';
 import { ArrowLeft, Target, TrendingUp, Calendar, Filter, Edit } from 'lucide-react';
 import { format } from 'date-fns';
-import { getImageUrl } from '../../../lib/utils';
+import { getImageUrl, formatDateBD } from '../../../lib/utils';
 import Link from 'next/link';
 import toast from 'react-hot-toast';
 
@@ -251,10 +251,10 @@ export default function UserPerformancePage() {
                     <tbody>
                       {filteredSales?.map((s: any) => (
                         <tr key={s.id} className="border-b hover:bg-muted/30">
-                          <td className="py-3 px-4">{new Date(s.createdAt).toLocaleDateString()}</td>
+                          <td className="py-3 px-4">{formatDateBD(s.createdAt)}</td>
                           <td className="py-3 px-4 font-semibold text-primary">{s.invoiceNo}</td>
                           <td className="py-3 px-4">{s.shop?.name || 'Main Branch'}</td>
-                          <td className="py-3 px-4 text-right font-semibold text-green-700">৳ {s.netTotal.toLocaleString()}</td>
+                          <td className="py-3 px-4 text-right font-semibold text-green-700">৳ {Number(s.netTotal || 0).toLocaleString()}</td>
                           <td className="py-3 px-4 text-center">
                             <button 
                               onClick={() => setSelectedInvoice(s)}
@@ -357,7 +357,7 @@ export default function UserPerformancePage() {
                   </div>
                   <div className="w-1/4">
                     <p className="font-bold mb-1 text-gray-600">Salesperson:</p>
-                    <p>{selectedInvoice.seller?.name || 'Unknown'}</p>
+                    <p>{selectedInvoice.sellerName || selectedInvoice.seller?.name || user?.name || 'Staff'}</p>
                   </div>
                 </div>
 
@@ -376,12 +376,11 @@ export default function UserPerformancePage() {
                       <tr key={idx} className="border-b border-gray-200 hover:bg-gray-50">
                         <td className="py-3 px-4 text-gray-700 text-center">{idx + 1}</td>
                         <td className="py-3 px-4 font-medium text-gray-800">
-                          {item.product?.name || item.customName}
-
+                          {item.customName || item.name || item.product?.name || 'Product'}
                         </td>
                         <td className="py-3 px-4 text-gray-700 text-center">{item.quantity}</td>
-                        <td className="py-3 px-4 text-gray-700 text-right">৳ {item.unitPrice.toFixed(2)}</td>
-                        <td className="py-3 px-4 text-gray-800 font-semibold text-right">৳ {item.total.toFixed(2)}</td>
+                        <td className="py-3 px-4 text-gray-700 text-right">৳ {Number(item.unitPrice || 0).toFixed(2)}</td>
+                        <td className="py-3 px-4 text-gray-800 font-semibold text-right">৳ {Number(item.total || 0).toFixed(2)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -398,7 +397,7 @@ export default function UserPerformancePage() {
                   <div className="w-[45%]">
                     <div className="flex justify-between py-2 px-2 text-primary font-bold border-b border-gray-300 text-lg mt-2">
                       <span>Net Total</span>
-                      <span>৳ {selectedInvoice.netTotal.toFixed(2)}</span>
+                      <span>৳ {Number(selectedInvoice.netTotal || 0).toFixed(2)}</span>
                     </div>
                   </div>
                 </div>

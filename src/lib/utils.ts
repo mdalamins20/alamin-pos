@@ -10,6 +10,62 @@ export function getImageUrl(imagePath?: string): string {
   return imagePath;
 }
 
+/**
+ * Formats any ISO string / Date / Firestore Timestamp to Bangladesh-friendly DD/MM/YYYY.
+ */
+export function formatDateBD(input?: any): string {
+  if (!input) return 'N/A';
+  const d =
+    typeof input?.toDate === 'function'
+      ? input.toDate()
+      : input instanceof Date
+      ? input
+      : new Date(input);
+  if (isNaN(d.getTime())) return 'N/A';
+  return d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+export function formatDateTimeBD(input?: any): string {
+  if (!input) return 'N/A';
+  const d =
+    typeof input?.toDate === 'function'
+      ? input.toDate()
+      : input instanceof Date
+      ? input
+      : new Date(input);
+  if (isNaN(d.getTime())) return 'N/A';
+  const datePart = d.toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  const timePart = d.toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+  return `${datePart}, ${timePart}`;
+}
+
+/**
+ * Consistent client-side multi-shop filter used across Dashboard, Reports, Inventory,
+ * Invoices, Dues, Expenses, and Purchases (0 extra Firestore reads).
+ */
+export function matchesSelectedShops(
+  itemShopId: string | number | null | undefined,
+  selectedShops: string[],
+  totalShopsCount = 0
+): boolean {
+  if (!selectedShops || selectedShops.length === 0) return true;
+  if (totalShopsCount > 0 && selectedShops.length >= totalShopsCount) return true;
+  if (!itemShopId) return false;
+  return selectedShops.includes(String(itemShopId));
+}
+
 export function exportToCSV(data: any[], filename: string) {
   if (!data || !data.length) return;
   const headers = Object.keys(data[0]);

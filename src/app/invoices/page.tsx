@@ -2,15 +2,18 @@
 import AppLayout from '@/components/AppLayout';
 
 import { useState, useRef } from 'react';
+import { useSelector } from 'react-redux';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { ConfirmModal } from '../../components/ui/confirm-modal';
 import { Pagination } from '../../components/ui/pagination';
-import { getImageUrl } from '../../lib/utils';
+import { RootState } from '../../store';
+import { getImageUrl, formatDateBD, formatDateTimeBD, matchesSelectedShops } from '../../lib/utils';
 import { canPerform } from '../../lib/permissions';
 import {
   useGetSalesQuery,
   useGetPurchasesQuery,
+  useGetProductsQuery,
   useGetShopsQuery,
   useGetAuthProfileQuery,
   useReturnSaleMutation,
@@ -43,8 +46,10 @@ export default function InvoicesPage() {
 
   const { data: sales, isLoading: isLoadingSales } = useGetSalesQuery({});
   const { data: purchases, isLoading: isLoadingPurchases } = useGetPurchasesQuery({});
-  const { data: shops } = useGetShopsQuery({});
+  const { data: products = [] } = useGetProductsQuery({});
+  const { data: shops = [] } = useGetShopsQuery({});
   const { data: profile } = useGetAuthProfileQuery({});
+  const selectedShops = useSelector((state: RootState) => state.pos.selectedShops);
   const [returnSale] = useReturnSaleMutation();
 
   const [selectedSaleInvoice, setSelectedSaleInvoice] = useState<any>(null);
@@ -81,15 +86,17 @@ export default function InvoicesPage() {
   };
 
   const filteredSales = sales?.filter((s: any) => 
-    s.invoiceNo?.toLowerCase().includes(searchTerm.toLowerCase()) || 
+    matchesSelectedShops(s.shopId, selectedShops, shops.length) &&
+    (s.invoiceNo?.toLowerCase().includes(searchTerm.toLowerCase()) || 
     s.customer?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    s.customer?.phone?.includes(searchTerm)
+    s.customer?.phone?.includes(searchTerm))
   )?.sort((a: any, b: any) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0));
 
   const filteredPurchases = purchases?.filter((p: any) => 
-    p.id.toString().includes(searchTerm) || 
+    matchesSelectedShops(p.shopId, selectedShops, shops.length) &&
+    (p.id.toString().includes(searchTerm) || 
     p.supplier?.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    p.supplier?.phone?.includes(searchTerm)
+    p.supplier?.phone?.includes(searchTerm))
   )?.sort((a: any, b: any) => (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0));
 
   return (
@@ -152,7 +159,7 @@ export default function InvoicesPage() {
                           .slice((salesPage - 1) * PAGE_SIZE, salesPage * PAGE_SIZE)
                           .map((s: any) => (
                           <tr key={s.id} className="border-b hover:bg-muted/30">
-                            <td className="py-2 px-4 whitespace-nowrap">{new Date(s.createdAt).toLocaleDateString()}</td>
+                            <td className="py-2 px-4 whitespace-nowrap">{formatDateBD(s.createdAt)}</td>
                             <td className="py-2 px-4 font-semibold text-primary whitespace-nowrap">{s.invoiceNo || 'N/A'}</td>
                             <td className="py-2 px-4">{s.customer?.name || 'Walk-in Customer'}</td>
                             <td className="py-2 px-4 text-right font-semibold whitespace-nowrap">৳ {Number(s.netTotal || 0).toFixed(2)}</td>
@@ -229,7 +236,7 @@ export default function InvoicesPage() {
                           .slice((purchasesPage - 1) * PAGE_SIZE, purchasesPage * PAGE_SIZE)
                           .map((p: any) => (
                           <tr key={p.id} className="border-b hover:bg-muted/30">
-                            <td className="py-2 px-4 whitespace-nowrap">{new Date(p.createdAt).toLocaleDateString()}</td>
+                            <td className="py-2 px-4 whitespace-nowrap">{formatDateBD(p.createdAt)}</td>
                             <td className="py-2 px-4 font-semibold text-primary whitespace-nowrap">PURCHASE-#{p.id}</td>
                             <td className="py-2 px-4">{p.supplier?.name}</td>
                             <td className="py-2 px-4 text-right font-semibold whitespace-nowrap">৳ {Number(p.total || 0).toFixed(2)}</td>
@@ -395,11 +402,10 @@ export default function InvoicesPage() {
                   </thead>
                   <tbody>
                     {selectedSaleInvoice.items?.map((item: any, index: number) => (
-                      <tr key={item.id} className="border-b border-gray-200 hover:bg-gray-50">
+                      <tr key={item.id || index} className="border-b border-gray-200 hover:bg-gray-50">
                         <td className="py-3 px-4 text-gray-700 text-center">{index + 1}</td>
                         <td className="py-3 px-4 font-medium text-gray-800">
-                          {item.customName || item.product?.name}
-
+                          {item.customName || item.name || item.product?.name || 'Product'}
                         </td>
                         <td className="py-3 px-4 text-gray-700 text-center">{item.quantity}</td>
                         <td className="py-3 px-4 text-gray-700 text-right">৳ {Number(item.unitPrice || 0).toFixed(2)}</td>
@@ -447,10 +453,22 @@ export default function InvoicesPage() {
                         <span className="text-red-500">- ৳ {Number(selectedSaleInvoice.discount || 0).toFixed(2)}</span>
                       </div>
                     )}
+                    {Number(selectedSaleInvoice.loyaltyDiscount || 0) > 0 && (
+                      <div className="flex justify-between py-2 px-2 border-b border-white">
+                        <span>Loyalty Redeem ({selectedSaleInvoice.loyaltyPointsUsed || 0} pts)</span>
+                        <span className="text-red-500">- ৳ {Number(selectedSaleInvoice.loyaltyDiscount || 0).toFixed(2)}</span>
+                      </div>
+                    )}
                     {selectedSaleInvoice.vat > 0 && (
                       <div className="flex justify-between py-2 px-2 border-b border-white">
-                        <span>VAT</span>
+                        <span>VAT {selectedSaleInvoice.vatPercent > 0 ? `(${selectedSaleInvoice.vatPercent}%)` : ''}</span>
                         <span>+ ৳ {Number(selectedSaleInvoice.vat || 0).toFixed(2)}</span>
+                      </div>
+                    )}
+                    {Number(selectedSaleInvoice.deliveryCharge || 0) > 0 && (
+                      <div className="flex justify-between py-2 px-2 border-b border-white">
+                        <span>Delivery Charge</span>
+                        <span>+ ৳ {Number(selectedSaleInvoice.deliveryCharge || 0).toFixed(2)}</span>
                       </div>
                     )}
                     <div className="flex justify-between py-2 px-2 text-primary font-bold border-b border-gray-300 text-lg mt-2">
@@ -530,8 +548,8 @@ export default function InvoicesPage() {
                 <div className="text-right">
                   <p className="text-sm text-gray-500">Invoice ID:</p>
                   <p className="font-bold text-lg">PURCHASE-#{selectedPurchaseInvoice.id}</p>
-                  <p className="text-sm text-gray-600">Date: {new Date(selectedPurchaseInvoice.createdAt).toLocaleDateString()}</p>
-                  <p className="text-sm text-gray-600">Time: {new Date(selectedPurchaseInvoice.createdAt).toLocaleTimeString()}</p>
+                  <p className="text-sm text-gray-600">Date: {formatDateBD(selectedPurchaseInvoice.createdAt)}</p>
+                  <p className="text-sm text-gray-600">Time: {new Date(selectedPurchaseInvoice.createdAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true })}</p>
                 </div>
               </div>
 
@@ -548,15 +566,22 @@ export default function InvoicesPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {selectedPurchaseInvoice.items?.map((item: any, idx: number) => (
-                      <tr key={item.id} className="border-b">
+                    {selectedPurchaseInvoice.items?.map((item: any, idx: number) => {
+                      const prodName =
+                        item.name ||
+                        item.product?.name ||
+                        products.find((p: any) => String(p.id) === String(item.productId))?.name ||
+                        'Product';
+                      return (
+                      <tr key={item.id || idx} className="border-b">
                         <td className="p-2">{idx + 1}</td>
-                        <td className="p-2 font-medium">{item.product?.name}</td>
+                        <td className="p-2 font-medium">{prodName}</td>
                         <td className="p-2 text-center">{item.quantity}</td>
                         <td className="p-2 text-right">৳ {Number(item.unitPrice || 0).toFixed(2)}</td>
                         <td className="p-2 text-right font-semibold">৳ {Number(item.total || 0).toFixed(2)}</td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -576,7 +601,7 @@ export default function InvoicesPage() {
                       {selectedPurchaseInvoice.payments?.map((payment: any) => (
                         <tr key={payment.id} className="border-b border-dashed">
                           <td className="p-2">
-                            {payment.date || payment.createdAt ? new Date(payment.date || payment.createdAt).toLocaleString() : 'N/A'}
+                            {formatDateTimeBD(payment.date || payment.createdAt)}
                           </td>
                           <td className="p-2">{payment.paymentMethod}</td>
                           <td className="p-2 text-right text-green-600 font-medium">৳ {Number(payment.amount || 0).toFixed(2)}</td>

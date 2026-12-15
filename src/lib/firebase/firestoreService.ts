@@ -224,21 +224,48 @@ export const firestoreGetProductByBarcode = async (barcode: string, shopId?: str
 
 export const firestoreCreateProduct = async (productData: Omit<Product, 'id'>): Promise<Product> => {
   const companyId = await requireActiveCompanyId();
+  const cleanBarcode = String(productData.barcode || '').trim();
+  if (cleanBarcode) {
+    const existingProducts = await firestoreGetProducts();
+    const dup = existingProducts.find(
+      (p) => p.barcode && String(p.barcode).trim().toLowerCase() === cleanBarcode.toLowerCase()
+    );
+    if (dup) {
+      throw new Error(`A product with Barcode/SKU "${cleanBarcode}" already exists (${dup.name}).`);
+    }
+  }
   const docRef = await addDoc(
     companyCol(companyId, 'products'),
     cleanFirestoreData({
       ...productData,
+      barcode: cleanBarcode || '',
       companyId,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     })
   );
   invalidateCompanyCache(companyId, ['products']);
-  return { ...productData, id: docRef.id } as Product;
+  return { ...productData, barcode: cleanBarcode || '', id: docRef.id } as Product;
 };
 
 export const firestoreUpdateProduct = async (id: string, patch: Partial<Product>): Promise<Product> => {
   const companyId = await requireActiveCompanyId();
+  if (patch.barcode !== undefined) {
+    const cleanBarcode = String(patch.barcode || '').trim();
+    if (cleanBarcode) {
+      const existingProducts = await firestoreGetProducts();
+      const dup = existingProducts.find(
+        (p) =>
+          String(p.id) !== String(id) &&
+          p.barcode &&
+          String(p.barcode).trim().toLowerCase() === cleanBarcode.toLowerCase()
+      );
+      if (dup) {
+        throw new Error(`A product with Barcode/SKU "${cleanBarcode}" already exists (${dup.name}).`);
+      }
+    }
+    patch = { ...patch, barcode: cleanBarcode };
+  }
   const productRef = companyDoc(companyId, 'products', id);
   await updateDoc(
     productRef,
@@ -295,18 +322,64 @@ export const firestoreGetCustomers = async (shopId?: string): Promise<Customer[]
 
 export const firestoreCreateCustomer = async (custData: Omit<Customer, 'id'>): Promise<Customer> => {
   const companyId = await requireActiveCompanyId();
+  const cleanPhone = String(custData.phone || '').trim();
+  if (cleanPhone) {
+    const existing = await firestoreGetCustomers();
+    const dup = existing.find((c) => String(c.phone || '').trim() === cleanPhone);
+    if (dup) {
+      throw new Error(`A customer with phone "${cleanPhone}" already exists (${dup.name}).`);
+    }
+  }
   const docRef = await addDoc(
     companyCol(companyId, 'customers'),
     cleanFirestoreData({
       ...custData,
+      name: String(custData.name || '').trim(),
+      phone: cleanPhone,
       companyId,
-      totalDue: custData.totalDue || 0,
-      loyaltyPoints: custData.loyaltyPoints || 0,
+      totalDue: Number(custData.totalDue) || 0,
+      loyaltyPoints: Number(custData.loyaltyPoints) || 0,
       createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
     })
   );
   invalidateCompanyCache(companyId, ['customers']);
   return { ...custData, id: docRef.id } as Customer;
+};
+
+export const firestoreUpdateCustomer = async (id: string, patch: Partial<Customer>): Promise<Customer> => {
+  const companyId = await requireActiveCompanyId();
+  if (patch.phone !== undefined) {
+    const cleanPhone = String(patch.phone || '').trim();
+    if (cleanPhone) {
+      const existing = await firestoreGetCustomers();
+      const dup = existing.find(
+        (c) => String(c.id) !== String(id) && String(c.phone || '').trim() === cleanPhone
+      );
+      if (dup) {
+        throw new Error(`Another customer with phone "${cleanPhone}" already exists (${dup.name}).`);
+      }
+    }
+    patch = { ...patch, phone: cleanPhone };
+  }
+  const custRef = companyDoc(companyId, 'customers', id);
+  await updateDoc(
+    custRef,
+    cleanFirestoreData({
+      ...patch,
+      updatedAt: serverTimestamp(),
+    })
+  );
+  invalidateCompanyCache(companyId, ['customers']);
+  const snap = await getDoc(custRef);
+  return serializeDoc<Customer>(snap);
+};
+
+export const firestoreDeleteCustomer = async (id: string): Promise<boolean> => {
+  const companyId = await requireActiveCompanyId();
+  await deleteDoc(companyDoc(companyId, 'customers', id));
+  invalidateCompanyCache(companyId, ['customers']);
+  return true;
 };
 
 // 3. CATEGORIES (Company-Isolated Firestore)
@@ -331,20 +404,54 @@ export const firestoreGetCategories = async (shopId?: string): Promise<Category[
 
 export const firestoreCreateCategory = async (catData: Omit<Category, 'id'>): Promise<Category> => {
   const companyId = await requireActiveCompanyId();
+  const cleanName = String(catData.name || '').trim();
+  if (!cleanName) {
+    throw new Error('Category name is required.');
+  }
+  const existing = await firestoreGetCategories();
+  const targetShop = String(catData.shopId || '');
+  const dup = existing.find(
+    (c) =>
+      String(c.name || '').trim().toLowerCase() === cleanName.toLowerCase() &&
+      String(c.shopId || '') === targetShop
+  );
+  if (dup) {
+    throw new Error(`Category "${cleanName}" already exists.`);
+  }
   const docRef = await addDoc(
     companyCol(companyId, 'categories'),
     cleanFirestoreData({
       ...catData,
+      name: cleanName,
       companyId,
       createdAt: serverTimestamp(),
     })
   );
   invalidateCompanyCache(companyId, ['categories']);
-  return { ...catData, id: docRef.id } as Category;
+  return { ...catData, name: cleanName, id: docRef.id } as Category;
 };
 
 export const firestoreUpdateCategory = async (id: string, patch: Partial<Category>): Promise<Category> => {
   const companyId = await requireActiveCompanyId();
+  if (patch.name !== undefined) {
+    const cleanName = String(patch.name || '').trim();
+    if (!cleanName) {
+      throw new Error('Category name is required.');
+    }
+    const existing = await firestoreGetCategories();
+    const current = existing.find((c) => String(c.id) === String(id));
+    const targetShop = String(patch.shopId !== undefined ? patch.shopId || '' : current?.shopId || '');
+    const dup = existing.find(
+      (c) =>
+        String(c.id) !== String(id) &&
+        String(c.name || '').trim().toLowerCase() === cleanName.toLowerCase() &&
+        String(c.shopId || '') === targetShop
+    );
+    if (dup) {
+      throw new Error(`Category "${cleanName}" already exists.`);
+    }
+    patch = { ...patch, name: cleanName };
+  }
   const catRef = companyDoc(companyId, 'categories', id);
   await updateDoc(catRef, cleanFirestoreData({ ...patch, updatedAt: serverTimestamp() }));
   invalidateCompanyCache(companyId, ['categories']);
@@ -377,10 +484,22 @@ export const firestoreGetShops = async (): Promise<Shop[]> => {
 
 export const firestoreCreateShop = async (shopData: Omit<Shop, 'id'>): Promise<Shop> => {
   const companyId = await requireActiveCompanyId();
+  const cleanName = String(shopData.name || '').trim();
+  if (!cleanName) {
+    throw new Error('Showroom name is required.');
+  }
+  const existingShops = await firestoreGetShops();
+  const dupShop = existingShops.find(
+    (s) => String(s.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+  );
+  if (dupShop) {
+    throw new Error(`A showroom named "${cleanName}" already exists.`);
+  }
   const docRef = await addDoc(
     companyCol(companyId, 'shops'),
     cleanFirestoreData({
       ...shopData,
+      name: cleanName,
       companyId,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -708,6 +827,7 @@ export const firestoreGetPaymentMethods = async (): Promise<PaymentMethod[]> => 
     { id: 'pm-cash', name: 'CASH', isActive: true },
     { id: 'pm-bkash', name: 'BKASH', isActive: true },
     { id: 'pm-nagad', name: 'NAGAD', isActive: true },
+    { id: 'pm-bank', name: 'BANK', isActive: true },
     { id: 'pm-card', name: 'CARD', isActive: true },
   ];
 
@@ -732,17 +852,29 @@ export const firestoreGetPaymentMethods = async (): Promise<PaymentMethod[]> => 
 
 export const firestoreCreatePaymentMethod = async (pmData: any): Promise<PaymentMethod> => {
   const companyId = await requireActiveCompanyId();
+  const cleanName = String(pmData.name || '').trim().toUpperCase();
+  if (!cleanName) {
+    throw new Error('Payment method name is required.');
+  }
+  const existing = await firestoreGetPaymentMethods();
+  const dup = existing.find(
+    (pm) => String(pm.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+  );
+  if (dup) {
+    throw new Error(`Payment method "${cleanName}" already exists.`);
+  }
   const docRef = await addDoc(
     companyCol(companyId, 'paymentMethods'),
     cleanFirestoreData({
       ...pmData,
+      name: cleanName,
       companyId,
       isActive: pmData.isActive !== false,
       createdAt: serverTimestamp(),
     })
   );
   invalidateCompanyCache(companyId, ['paymentMethods']);
-  return { ...pmData, id: docRef.id };
+  return { ...pmData, name: cleanName, id: docRef.id };
 };
 
 export const firestoreUpdatePaymentMethod = async (
@@ -750,6 +882,22 @@ export const firestoreUpdatePaymentMethod = async (
   patch: Partial<PaymentMethod>
 ): Promise<PaymentMethod> => {
   const companyId = await requireActiveCompanyId();
+  if (patch.name !== undefined) {
+    const cleanName = String(patch.name || '').trim().toUpperCase();
+    if (!cleanName) {
+      throw new Error('Payment method name is required.');
+    }
+    const existing = await firestoreGetPaymentMethods();
+    const dup = existing.find(
+      (pm) =>
+        String(pm.id) !== String(id) &&
+        String(pm.name || '').trim().toLowerCase() === cleanName.toLowerCase()
+    );
+    if (dup) {
+      throw new Error(`Payment method "${cleanName}" already exists.`);
+    }
+    patch = { ...patch, name: cleanName };
+  }
   const pmRef = companyDoc(companyId, 'paymentMethods', id);
   await updateDoc(pmRef, cleanFirestoreData({ ...patch, updatedAt: serverTimestamp() }));
   invalidateCompanyCache(companyId, ['paymentMethods']);
@@ -801,6 +949,19 @@ export const firestoreCreateExpense = async (expData: Omit<Expense, 'id'>): Prom
   return { ...expData, amount: numericAmount, id: docRef.id } as Expense;
 };
 
+export const firestoreUpdateExpense = async (id: string, patch: Partial<Expense>): Promise<Expense> => {
+  const companyId = await requireActiveCompanyId();
+  const expRef = companyDoc(companyId, 'expenses', id);
+  const cleanPatch: any = { ...patch, updatedAt: serverTimestamp() };
+  if (patch.amount !== undefined) {
+    cleanPatch.amount = Number(patch.amount) || 0;
+  }
+  await updateDoc(expRef, cleanFirestoreData(cleanPatch));
+  invalidateCompanyCache(companyId, ['expenses']);
+  const snap = await getDoc(expRef);
+  return serializeDoc<Expense>(snap);
+};
+
 export const firestoreDeleteExpense = async (id: string): Promise<boolean> => {
   const companyId = await requireActiveCompanyId();
   await deleteDoc(companyDoc(companyId, 'expenses', id));
@@ -811,16 +972,60 @@ export const firestoreDeleteExpense = async (id: string): Promise<boolean> => {
 // 8. SALES & CHECKOUT (ATOMIC COMPANY-ISOLATED FIRESTORE TRANSACTION)
 export const firestoreCreateSale = async (saleData: any): Promise<Sale> => {
   const companyId = await requireActiveCompanyId();
-  const invoiceNo = `INV-${Date.now().toString().slice(-6)}`;
+
+  // Generate clean sequential invoice numbers (e.g., INV-00001, INV-00002, ...)
+  let prefix = 'INV';
+  let nextSeq = 1;
+  try {
+    const [settings, existingSales] = await Promise.all([
+      firestoreGetSettings(),
+      firestoreGetSales(),
+    ]);
+    if (settings?.invoicePrefix && String(settings.invoicePrefix).trim()) {
+      prefix = String(settings.invoicePrefix).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    }
+    const existingSet = new Set(existingSales.map((s) => String(s.invoiceNo || '').toUpperCase()));
+    const seqRegex = new RegExp(`^${prefix}-(\\d{1,5})$`, 'i');
+    let maxSeq = 0;
+    for (const s of existingSales) {
+      const m = String(s.invoiceNo || '').match(seqRegex);
+      if (m) {
+        const n = parseInt(m[1], 10);
+        if (!isNaN(n) && n > maxSeq) maxSeq = n;
+      }
+    }
+    nextSeq = maxSeq + 1;
+    while (existingSet.has(`${prefix}-${String(nextSeq).padStart(5, '0')}`)) {
+      nextSeq += 1;
+    }
+  } catch {
+    nextSeq = Math.floor(Date.now() % 90000) + 1;
+  }
+
+  const invoiceNo = `${prefix}-${String(nextSeq).padStart(5, '0')}`;
   const saleRef = doc(companyCol(companyId, 'sales'));
   const saleId = saleRef.id;
 
   const totalAmount = Number(saleData.totalAmount) || 0;
-  const discount = Number(saleData.discount) || 0;
-  const vat = Number(saleData.vat) || 0;
-  const netTotal = Number(saleData.netTotal) || Math.max(0, totalAmount - discount + vat);
-  const paid = Number(saleData.paid) || 0;
-  const due = saleData.due !== undefined ? Number(saleData.due) : Math.max(0, netTotal - paid);
+  const discount = Math.max(0, Number(saleData.discount) || 0);
+  const loyaltyPointsUsed = Math.max(0, Math.floor(Number(saleData.loyaltyPointsUsed) || 0));
+  const loyaltyDiscount = Math.max(0, Number(saleData.loyaltyDiscount ?? loyaltyPointsUsed) || 0);
+  const taxableAmount = Math.max(0, totalAmount - discount - loyaltyDiscount);
+  const vatPercent = Math.min(100, Math.max(0, Number(saleData.vatPercent) || 0));
+  const vat =
+    saleData.vat !== undefined
+      ? Math.max(0, Number(saleData.vat) || 0)
+      : Math.round(taxableAmount * (vatPercent / 100) * 100) / 100;
+  const deliveryCharge = Math.max(0, Number(saleData.deliveryCharge) || 0);
+  const netTotal =
+    saleData.netTotal !== undefined
+      ? Math.max(0, Number(saleData.netTotal) || 0)
+      : Math.max(0, Math.round((taxableAmount + vat + deliveryCharge) * 100) / 100);
+  const paid = Math.max(0, Number(saleData.paid) || 0);
+  const due =
+    saleData.due !== undefined
+      ? Math.max(0, Number(saleData.due) || 0)
+      : Math.max(0, Math.round((netTotal - paid) * 100) / 100);
 
   const rawItems = Array.isArray(saleData.items) ? saleData.items : [];
   const items = rawItems.map((item: any) => {
@@ -855,11 +1060,15 @@ export const firestoreCreateSale = async (saleData: any): Promise<Sale> => {
     sellerName: saleData.sellerName || 'Staff',
     totalAmount,
     discount,
+    vatPercent,
     vat,
+    deliveryCharge,
+    loyaltyPointsUsed,
+    loyaltyDiscount,
     netTotal,
     paid,
     due,
-    paymentMethod: saleData.paymentMethod || 'Cash',
+    paymentMethod: saleData.paymentMethod || 'CASH',
     status: saleData.status || (due > 0 ? 'DUE' : 'COMPLETED'),
     items,
     createdAt: new Date().toISOString(),
@@ -941,13 +1150,14 @@ export const firestoreCreateSale = async (saleData: any): Promise<Sale> => {
             phone: custData.phone || '',
             address: custData.address || '',
           };
-          if (finalSale.due > 0 || finalSale.paid > 0) {
+          if (finalSale.due > 0 || finalSale.paid > 0 || loyaltyPointsUsed > 0) {
             const currentDue = Number(custData.totalDue) || 0;
             const currentPoints = Number(custData.loyaltyPoints) || 0;
+            const remainingAfterRedeem = Math.max(0, currentPoints - loyaltyPointsUsed);
             customerUpdate = {
               ref: custRef,
-              newDue: currentDue + finalSale.due,
-              newPoints: currentPoints + Math.floor(finalSale.paid / 100),
+              newDue: Math.round((currentDue + finalSale.due) * 100) / 100,
+              newPoints: remainingAfterRedeem + Math.floor(finalSale.paid / 100),
             };
           }
         }
@@ -1119,70 +1329,115 @@ export const firestoreReturnSale = async (saleId: string, reason = 'Customer Ret
 
 export const firestorePayDue = async (saleId: string, amount: number, paymentMethod: string): Promise<any> => {
   const companyId = await requireActiveCompanyId();
-  const saleRef = companyDoc(companyId, 'sales', saleId);
-  const snap = await getDoc(saleRef);
-  if (!snap.exists()) return null;
+  const saleRef = companyDoc(companyId, 'sales', String(saleId));
+  const cleanMethod = String(paymentMethod || 'CASH').trim() || 'CASH';
 
-  const sale = { id: snap.id, ...snap.data() } as any;
-  const payAmount = Math.min(amount, sale.due || 0);
-  const prevPaid = Number(sale.paid || 0);
-  const prevDue = Number(sale.due || 0);
-  const updatedPaid = prevPaid + payAmount;
-  const updatedDue = Math.max(0, prevDue - payAmount);
+  const txResult = await runTransaction(db, async (transaction) => {
+    // 1. ALL READS FIRST
+    const saleSnap = await transaction.get(saleRef);
+    if (!saleSnap.exists()) {
+      throw new Error('Invoice not found.');
+    }
 
-  const paymentRecord = {
-    id: `pay-${Date.now()}`,
-    amount: payAmount,
-    paymentMethod: paymentMethod || 'Cash',
-    date: new Date().toISOString(),
-    createdAt: new Date().toISOString(),
-  };
+    const sale = { id: saleSnap.id, ...saleSnap.data() } as any;
+    const prevPaid = Number(sale.paid || 0);
+    const prevDue = Number(sale.due || 0);
+    const requestedAmount = Number(amount) || 0;
 
-  const payments = Array.isArray(sale.payments) ? [...sale.payments] : [];
-  payments.push(paymentRecord);
+    if (prevDue <= 0) {
+      throw new Error('This invoice has no remaining due balance.');
+    }
+    if (requestedAmount <= 0) {
+      throw new Error('Payment amount must be greater than zero.');
+    }
 
-  await updateDoc(saleRef, {
-    paid: updatedPaid,
-    due: updatedDue,
-    payments,
-    lastPaymentAmount: payAmount,
-    lastPaymentMethod: paymentMethod || 'Cash',
-    lastPaymentDate: paymentRecord.date,
-    updatedAt: serverTimestamp(),
+    const payAmount = Math.round(Math.min(requestedAmount, prevDue) * 100) / 100;
+    const updatedPaid = Math.round((prevPaid + payAmount) * 100) / 100;
+    const updatedDue = Math.max(0, Math.round((prevDue - payAmount) * 100) / 100);
+    const nextStatus = updatedDue <= 0 ? 'COMPLETED' : 'DUE';
+
+    let custUpdate: { ref: DocumentReference; newDue: number; newPoints: number } | null = null;
+    if (sale.customerId) {
+      const custRef = companyDoc(companyId, 'customers', String(sale.customerId));
+      const custSnap = await transaction.get(custRef);
+      if (custSnap.exists()) {
+        const cd = custSnap.data();
+        const curDue = Number(cd.totalDue) || 0;
+        const curPoints = Number(cd.loyaltyPoints) || 0;
+        custUpdate = {
+          ref: custRef,
+          newDue: Math.max(0, Math.round((curDue - payAmount) * 100) / 100),
+          newPoints: curPoints + Math.floor(payAmount / 100),
+        };
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const paymentRecord = {
+      id: `pay-${Date.now()}`,
+      amount: payAmount,
+      paymentMethod: cleanMethod,
+      date: nowIso,
+      createdAt: nowIso,
+    };
+
+    const existingPayments = Array.isArray(sale.payments) ? [...sale.payments] : [];
+    const payments = [...existingPayments, paymentRecord];
+
+    // 2. ALL WRITES AFTER READS
+    transaction.update(
+      saleRef,
+      cleanFirestoreData({
+        paid: updatedPaid,
+        due: updatedDue,
+        status: nextStatus,
+        payments,
+        lastPaymentAmount: payAmount,
+        lastPaymentMethod: cleanMethod,
+        lastPaymentDate: nowIso,
+        updatedAt: serverTimestamp(),
+      })
+    );
+
+    if (custUpdate) {
+      transaction.update(custUpdate.ref, {
+        totalDue: custUpdate.newDue,
+        loyaltyPoints: custUpdate.newPoints,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    return {
+      ...sale,
+      paid: updatedPaid,
+      due: updatedDue,
+      status: nextStatus,
+      payments,
+      previousPaid: prevPaid,
+      previousDue: prevDue,
+      lastPaymentAmount: payAmount,
+      lastPaymentMethod: cleanMethod,
+      lastPaymentDate: nowIso,
+    };
   });
 
-  // Reduce customer due inside THIS company
-  if (sale.customerId) {
-    try {
-      const custRef = companyDoc(companyId, 'customers', String(sale.customerId));
-      const custSnap = await getDoc(custRef);
-      if (custSnap.exists()) {
-        const curDue = custSnap.data().totalDue || 0;
-        await updateDoc(custRef, {
-          totalDue: Math.max(0, curDue - payAmount),
-        });
-      }
-    } catch (e) {
-      console.warn('Customer due update error:', e);
-    }
-  }
-
-  // Ensure shop from THIS company is attached
-  let shop = sale.shop;
+  // Ensure shop from THIS company is attached using cached shops (0 extra reads)
+  let shop = txResult.shop;
   if (!shop || !shop.name) {
     try {
-      const shopsSnap = await getDocs(companyCol(companyId, 'shops'));
-      if (!shopsSnap.empty) {
-        const primaryDoc = shopsSnap.docs[0];
-        const sd = primaryDoc.data();
+      const shopsList = await firestoreGetShops();
+      const matched =
+        (txResult.shopId && shopsList.find((s) => String(s.id) === String(txResult.shopId))) ||
+        shopsList[0];
+      if (matched) {
         shop = {
-          id: primaryDoc.id,
-          name: sd.name || 'My Showroom',
-          address: sd.address || '',
-          phone: sd.phone || '',
-          phone2: sd.phone2 || '',
-          email: sd.email || '',
-          logo: sd.logo || '',
+          id: matched.id,
+          name: matched.name || 'My Showroom',
+          address: matched.address || '',
+          phone: matched.phone || '',
+          phone2: matched.phone2 || '',
+          email: matched.email || '',
+          logo: matched.logo || '',
         };
       }
     } catch {}
@@ -1190,16 +1445,8 @@ export const firestorePayDue = async (saleId: string, amount: number, paymentMet
 
   invalidateCompanyCache(companyId, ['sales', 'customers']);
   return serializeDoc({
-    ...sale,
+    ...txResult,
     shop,
-    paid: updatedPaid,
-    due: updatedDue,
-    payments,
-    previousPaid: prevPaid,
-    previousDue: prevDue,
-    lastPaymentAmount: payAmount,
-    lastPaymentMethod: paymentMethod || 'Cash',
-    lastPaymentDate: paymentRecord.date,
   });
 };
 
@@ -1479,6 +1726,7 @@ export const firestoreUpdateSupplier = async (id: string, patch: any) => {
   const companyId = await requireActiveCompanyId();
   const supRef = companyDoc(companyId, 'suppliers', id);
   await updateDoc(supRef, cleanFirestoreData({ ...patch, updatedAt: serverTimestamp() }));
+  invalidateCompanyCache(companyId, ['suppliers']);
   const snap = await getDoc(supRef);
   return serializeDoc(snap);
 };
@@ -1486,6 +1734,7 @@ export const firestoreUpdateSupplier = async (id: string, patch: any) => {
 export const firestoreDeleteSupplier = async (id: string): Promise<boolean> => {
   const companyId = await requireActiveCompanyId();
   await deleteDoc(companyDoc(companyId, 'suppliers', id));
+  invalidateCompanyCache(companyId, ['suppliers']);
   return true;
 };
 

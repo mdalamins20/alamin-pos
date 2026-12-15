@@ -1,18 +1,23 @@
 'use client';
 
 import { useState, useMemo } from 'react';
+import { useSelector } from 'react-redux';
 import AppLayout from '@/components/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
 import { Pagination } from '../../components/ui/pagination';
-import { FileText, Download, Activity, Calendar } from 'lucide-react';
+import { RootState } from '../../store';
+import { FileText, Download, Activity, Calendar, Target } from 'lucide-react';
 import {
   useGetSalesReportQuery,
   useGetProductsQuery,
   useGetDuesQuery,
   useGetExpensesQuery,
+  useGetShopsQuery,
+  useGetSettingsQuery,
+  useGetUsersQuery,
 } from '../../store/apiSlice';
-import { exportToCSV } from '../../lib/utils';
+import { exportToCSV, formatDateBD, matchesSelectedShops } from '../../lib/utils';
 import toast from 'react-hot-toast';
 
 const getLocalDateString = (d: Date = new Date()): string => {
@@ -38,10 +43,31 @@ export default function ReportsPage() {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 20;
 
-  const { data: sales, isLoading: loadingSales } = useGetSalesReportQuery({});
-  const { data: products } = useGetProductsQuery({});
-  const { data: dues } = useGetDuesQuery({});
-  const { data: expenses } = useGetExpensesQuery({});
+  const { data: rawSales = [], isLoading: loadingSales } = useGetSalesReportQuery({});
+  const { data: rawProducts = [] } = useGetProductsQuery({});
+  const { data: rawDues = [] } = useGetDuesQuery({});
+  const { data: rawExpenses = [] } = useGetExpensesQuery({});
+  const { data: shops = [] } = useGetShopsQuery({});
+  const { data: settings } = useGetSettingsQuery();
+  const { data: users = [] } = useGetUsersQuery({});
+  const selectedShops = useSelector((state: RootState) => state.pos.selectedShops);
+
+  const sales = useMemo(
+    () => rawSales.filter((s: any) => matchesSelectedShops(s.shopId, selectedShops, shops.length)),
+    [rawSales, selectedShops, shops.length]
+  );
+  const products = useMemo(
+    () => rawProducts.filter((p: any) => matchesSelectedShops(p.shopId, selectedShops, shops.length)),
+    [rawProducts, selectedShops, shops.length]
+  );
+  const dues = useMemo(
+    () => rawDues.filter((d: any) => matchesSelectedShops(d.shopId, selectedShops, shops.length)),
+    [rawDues, selectedShops, shops.length]
+  );
+  const expenses = useMemo(
+    () => rawExpenses.filter((e: any) => matchesSelectedShops(e.shopId, selectedShops, shops.length)),
+    [rawExpenses, selectedShops, shops.length]
+  );
 
   const filteredSales = useMemo(() => {
     if (!sales) return [];
@@ -104,6 +130,37 @@ export default function ReportsPage() {
     };
   }, [filteredSales, filteredExpenses, products]);
 
+  // Monthly Sales Target & Per-Staff Target Progress
+  const currentMonthKey = todayStr.slice(0, 7);
+  const currentYearNum = Number(todayStr.slice(0, 4));
+  const currentMonthNum = Number(todayStr.slice(5, 7));
+
+  const targetMetrics = useMemo(() => {
+    const monthSales = sales.filter(
+      (s: any) => s.status !== 'RETURNED' && toLocalYMD(s.createdAt).startsWith(currentMonthKey)
+    );
+    const monthRevenue = monthSales.reduce((sum: number, s: any) => sum + (Number(s.netTotal) || 0), 0);
+    const settingsTarget = Number(settings?.monthlySalesTarget) || 0;
+
+    const staffProgress = users.map((u: any) => {
+      const target =
+        Number(
+          u.targets?.find((t: any) => Number(t.year) === currentYearNum && Number(t.month) === currentMonthNum)
+            ?.amount
+        ) || Number(u.salesTarget) || 0;
+      const achieved = monthSales
+        .filter((s: any) => String(s.sellerId) === String(u.id))
+        .reduce((sum: number, s: any) => sum + (Number(s.netTotal) || 0), 0);
+      const pct = target > 0 ? Math.min(100, Math.round((achieved / target) * 100)) : 0;
+      return { id: u.id, name: u.name, target, achieved, pct };
+    });
+
+    const teamCombinedTarget = staffProgress.reduce((sum: number, s: any) => sum + s.target, 0);
+    const effectiveTarget = settingsTarget > 0 ? settingsTarget : teamCombinedTarget;
+    const overallPct = effectiveTarget > 0 ? Math.min(100, Math.round((monthRevenue / effectiveTarget) * 100)) : 0;
+    return { monthRevenue, effectiveTarget, overallPct, staffProgress };
+  }, [sales, settings?.monthlySalesTarget, users, currentMonthKey, currentYearNum, currentMonthNum]);
+
   const dateRangeLabel = startDate || endDate ? `${startDate || 'start'}_to_${endDate || 'today'}` : 'all_time';
 
   const handleExportSales = () => {
@@ -113,7 +170,7 @@ export default function ReportsPage() {
     }
     const formatted = filteredSales.map((s: any) => ({
       Invoice_No: s.invoiceNo || 'N/A',
-      Date: s.createdAt ? new Date(s.createdAt).toLocaleDateString() : 'N/A',
+      Date: formatDateBD(s.createdAt),
       Customer_Name: s.customer?.name || 'Walk-in Customer',
       Customer_Phone: s.customer?.phone || '',
       Payment_Method: s.paymentMethod || 'Cash',
@@ -170,7 +227,7 @@ export default function ReportsPage() {
     }
     const formatted = dues.map((d: any) => ({
       Invoice_No: d.invoiceNo || 'N/A',
-      Date: d.createdAt ? new Date(d.createdAt).toLocaleDateString() : 'N/A',
+      Date: formatDateBD(d.createdAt),
       Customer_Name: d.customer?.name || 'Walk-in Customer',
       Customer_Phone: d.customer?.phone || '',
       Net_Total: Number(d.netTotal || 0).toFixed(2),
@@ -283,6 +340,77 @@ export default function ReportsPage() {
           </div>
         </div>
 
+        {/* Monthly Sales Target Progress Card */}
+        <Card className="mb-6">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center justify-between text-base">
+              <span className="inline-flex items-center gap-2">
+                <Target className="h-5 w-5 text-primary" />
+                Monthly Sales Target Progress ({currentMonthKey})
+              </span>
+              {targetMetrics.effectiveTarget > 0 && (
+                <span className="text-sm font-extrabold text-primary">
+                  {targetMetrics.overallPct}% Achieved
+                </span>
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {targetMetrics.effectiveTarget > 0 ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap justify-between text-xs sm:text-sm">
+                  <span>
+                    Achieved: <strong className="text-emerald-700">৳ {targetMetrics.monthRevenue.toFixed(2)}</strong>
+                  </span>
+                  <span>
+                    Target: <strong className="text-foreground">৳ {targetMetrics.effectiveTarget.toFixed(2)}</strong>
+                  </span>
+                  <span>
+                    Remaining:{' '}
+                    <strong className="text-amber-700">
+                      ৳ {Math.max(0, targetMetrics.effectiveTarget - targetMetrics.monthRevenue).toFixed(2)}
+                    </strong>
+                  </span>
+                </div>
+                <div className="h-2.5 w-full rounded-full bg-muted overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      targetMetrics.overallPct >= 100 ? 'bg-emerald-500' : 'bg-primary'
+                    }`}
+                    style={{ width: `${targetMetrics.overallPct}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                No Monthly Sales Target configured yet. Set it in Settings → General Settings or per staff member in Users Management.
+              </p>
+            )}
+
+            {targetMetrics.staffProgress.some((sp: any) => sp.target > 0) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2 border-t">
+                {targetMetrics.staffProgress
+                  .filter((sp: any) => sp.target > 0)
+                  .map((sp: any) => (
+                    <div key={sp.id} className="rounded-lg border p-3 bg-muted/20 space-y-1.5 text-xs">
+                      <div className="flex justify-between font-semibold">
+                        <span className="truncate">{sp.name}</span>
+                        <span className="text-primary">{sp.pct}%</span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div className="h-full bg-primary rounded-full" style={{ width: `${sp.pct}%` }} />
+                      </div>
+                      <div className="flex justify-between text-[11px] text-muted-foreground">
+                        <span>৳ {sp.achieved.toFixed(0)}</span>
+                        <span>Goal: ৳ {sp.target.toFixed(0)}</span>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <Card className="hover:border-primary transition-colors">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
@@ -386,7 +514,7 @@ export default function ReportsPage() {
                       {paginatedSales.map((sale: any) => (
                         <tr key={sale.id} className="border-b hover:bg-muted/50">
                           <td className="py-2 pr-3 whitespace-nowrap">
-                            {sale.createdAt ? new Date(sale.createdAt).toLocaleDateString() : 'N/A'}
+                            {formatDateBD(sale.createdAt)}
                           </td>
                           <td className="py-2 pr-3 font-medium whitespace-nowrap">{sale.invoiceNo || sale.id}</td>
                           <td className="py-2 pr-3">{sale.customer?.name || 'Walk-in Customer'}</td>

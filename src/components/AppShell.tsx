@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { onAuthStateChanged } from 'firebase/auth';
-import { Menu, WifiOff } from 'lucide-react';
+import { Menu, WifiOff, ShieldAlert } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Sidebar from './Sidebar';
 import WhatsNewModal from './WhatsNewModal';
@@ -13,8 +13,25 @@ import {
   clearTenantMemoryCache,
   getCachedCompanyIdSync,
 } from '../lib/firebase/tenantAuth';
+import { useGetAuthProfileQuery } from '../store/apiSlice';
+import { canPerform } from '../lib/permissions';
 
 const PUBLIC_PATHS = new Set(['/', '/login', '/onboarding']);
+
+const ROUTE_PERMISSION_MAP: { prefix: string; page: string }[] = [
+  { prefix: '/dashboard', page: 'Dashboard' },
+  { prefix: '/pos', page: 'POS' },
+  { prefix: '/sales', page: 'Sales Orders' },
+  { prefix: '/dues', page: 'Customer Dues' },
+  { prefix: '/invoices', page: 'Invoices' },
+  { prefix: '/inventory', page: 'Inventory' },
+  { prefix: '/purchases', page: 'Purchases' },
+  { prefix: '/customers', page: 'Customers' },
+  { prefix: '/users', page: 'Users Management' },
+  { prefix: '/expenses', page: 'Expenses' },
+  { prefix: '/reports', page: 'Reports' },
+  { prefix: '/settings', page: 'Settings' },
+];
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -30,6 +47,22 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   );
   const [companyTitle, setCompanyTitle] = useState('Al-amin POS');
   const [isOffline, setIsOffline] = useState(false);
+
+  const { data: authProfile, isLoading: isProfileLoading } = useGetAuthProfileQuery(
+    {},
+    { skip: isPublicRoute || authState !== 'ready' }
+  );
+
+  const requiredPage = ROUTE_PERMISSION_MAP.find(
+    (r) => normalizedPath === r.prefix || normalizedPath.startsWith(`${r.prefix}/`)
+  )?.page;
+  const isRouteDenied =
+    !isPublicRoute &&
+    authState === 'ready' &&
+    !isProfileLoading &&
+    Boolean(authProfile) &&
+    Boolean(requiredPage) &&
+    !canPerform(authProfile, requiredPage!, 'view');
 
   // Sync company title on client hydration
   useEffect(() => {
@@ -148,7 +181,19 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Main Content Area */}
         <main ref={mainRef} className="flex-1 overflow-auto bg-slate-50/50 relative flex flex-col">
-          {children}
+          {isRouteDenied ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3">
+              <div className="h-14 w-14 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center">
+                <ShieldAlert className="h-7 w-7" />
+              </div>
+              <h2 className="text-xl font-bold text-foreground">Access Restricted</h2>
+              <p className="text-sm text-muted-foreground max-w-md">
+                You do not have permission to view <strong>{requiredPage}</strong>. Contact your Company Owner or Admin to request access.
+              </p>
+            </div>
+          ) : (
+            children
+          )}
         </main>
       </div>
     </div>

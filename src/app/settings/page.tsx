@@ -124,7 +124,7 @@ export default function SettingsPage() {
       setNewCatName('');
       toast.success('Category created in Firestore successfully!');
     } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to create category');
+      toast.error(err?.message || err?.data?.message || 'Failed to create category');
     }
   };
 
@@ -136,7 +136,7 @@ export default function SettingsPage() {
       setEditingCatName('');
       toast.success('Category updated successfully!');
     } catch (err: any) {
-      toast.error('Failed to update category');
+      toast.error(err?.message || err?.data?.message || 'Failed to update category');
     }
   };
 
@@ -156,6 +156,8 @@ export default function SettingsPage() {
     appName: 'Al-amin POS',
     currency: '৳',
     vatPercentage: 0,
+    invoicePrefix: 'INV',
+    monthlySalesTarget: 0,
     invoiceHeader: 'Al-amin POS - Smart Retail Management',
     invoiceFooter: 'Thank you for shopping with us! Please come again.',
   });
@@ -166,6 +168,8 @@ export default function SettingsPage() {
         appName: generalSettings.appName || 'Al-amin POS',
         currency: generalSettings.currency || '৳',
         vatPercentage: Number(generalSettings.vatPercentage) || 0,
+        invoicePrefix: generalSettings.invoicePrefix || 'INV',
+        monthlySalesTarget: Number(generalSettings.monthlySalesTarget) || 0,
         invoiceHeader: generalSettings.invoiceHeader || 'Al-amin POS - Smart Retail Management',
         invoiceFooter: generalSettings.invoiceFooter || 'Thank you for shopping with us! Please come again.',
       });
@@ -241,9 +245,9 @@ export default function SettingsPage() {
       await createPaymentMethod({ name: newPmName.trim() }).unwrap();
       setNewPmName('');
       toast.success('Payment method added');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to add payment method', err);
-      toast.error('Failed to add payment method');
+      toast.error(err?.message || err?.data?.message || 'Failed to add payment method');
     }
   };
 
@@ -254,9 +258,9 @@ export default function SettingsPage() {
       setEditingPmId(null);
       setEditingPmName('');
       toast.success('Payment method updated');
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to update payment method', err);
-      toast.error('Failed to update payment method');
+      toast.error(err?.message || err?.data?.message || 'Failed to update payment method');
     }
   };
 
@@ -344,9 +348,30 @@ export default function SettingsPage() {
                           <Input 
                             type="number"
                             min="0"
+                            max="100"
                             step="0.1"
                             value={generalForm.vatPercentage}
                             onChange={(e) => setGeneralForm({ ...generalForm, vatPercentage: parseFloat(e.target.value) || 0 })}
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-sm font-medium block mb-1">Invoice Prefix</label>
+                          <Input
+                            value={generalForm.invoicePrefix}
+                            onChange={(e) => setGeneralForm({ ...generalForm, invoicePrefix: e.target.value.toUpperCase() })}
+                            placeholder="INV"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm font-medium block mb-1">Monthly Sales Target (৳)</label>
+                          <Input
+                            type="number"
+                            min="0"
+                            step="100"
+                            value={generalForm.monthlySalesTarget}
+                            onChange={(e) => setGeneralForm({ ...generalForm, monthlySalesTarget: parseFloat(e.target.value) || 0 })}
                           />
                         </div>
                       </div>

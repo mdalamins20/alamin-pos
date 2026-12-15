@@ -1,7 +1,34 @@
 {
-  "generatedAt": "2026-12-14T11:00:30.880Z",
-  "latestReleaseId": "v2.1.0",
+  "generatedAt": "2026-12-15T08:09:45.785Z",
+  "latestReleaseId": "v2.2.0",
   "releases": [
+    {
+      "id": "v2.2.0",
+      "version": "2.2.0",
+      "date": "2026-12-14",
+      "title": "QA Audit Fixes — Accurate VAT %, Atomic Due Payments, Live Multi-Shop Filter & Full CRUD",
+      "summary": "Resolved every critical, major, and minor issue reported in the full POS QA test report.",
+      "newFeatures": [
+        "Active Selling Showroom selector in POS & Sales Orders with showroom-scoped product filtering so every invoice prints the exact showroom.",
+        "Delivery Charge input and Loyalty Points Redemption (1 pt = ৳1 discount) directly inside POS Checkout and printed on Invoices.",
+        "Monthly Sales Target & Team Progress tracking cards on both Dashboard and Reports (configurable in General Settings and Users Management).",
+        "Full Customer CRUD (Address, Email, Notes, Edit, Delete, Sort, Due Filter, CSV Export) plus direct Pay Due inside Customer Details.",
+        "Full Supplier CRUD (Search, Edit, Delete), Expense Edit & Total Expenses summary banner, and Recent Orders History table on Sales Orders.",
+        "Sequential Invoice Numbering (e.g., INV-00001, INV-00002) using configurable Invoice Prefix from Settings."
+      ],
+      "fixes": [
+        "CRITICAL FIX: VAT (%) now calculates as an exact percentage of the taxable subtotal instead of adding a flat Taka amount, and Discount/VAT/Delivery inputs no longer overlap.",
+        "CRITICAL FIX: Rewrote Customer Pay Due as an atomic Firestore transaction and hardened Firestore Security Rules so due payments always succeed and update both Invoice & Customer balances.",
+        "Fixed Multi-Shop Filter in Sidebar so unchecking/applying showrooms immediately updates Dashboard, Reports, Invoices, Dues, Inventory, Expenses, and Purchases.",
+        "Fixed Dashboard Cash in Hand (Total Balance) to accurately deduct Supplier Purchase Payments alongside Expenses and display Supplier Due.",
+        "Blocked duplicate Category names and duplicate Product Barcode/SKU entries with clear validation alerts.",
+        "Standardized all dates across the app to Bangladesh format (DD/MM/YYYY), synced Payment Methods consistently with Settings (including BANK), reset payment method after checkout, added optional Auto-Download PDF toggle, fixed Stock=5 badge color, and added Cancel/Escape/All Showrooms to Add User."
+      ],
+      "improvements": [
+        "All multi-shop filtering runs in-memory on cached collections (zero additional Firebase reads).",
+        "Fixed printable Supplier Payment Receipt modal CSS isolation."
+      ]
+    },
     {
       "id": "v2.1.0",
       "version": "2.1.0",

@@ -56,7 +56,7 @@ export default function AddShopPage() {
       router.push('/settings');
     } catch (err: any) {
       console.error('Failed to create shop:', err);
-      toast.error(err?.data?.message || 'Failed to create shop');
+      toast.error(err?.message || err?.data?.message || 'Failed to create shop');
     }
   };
 

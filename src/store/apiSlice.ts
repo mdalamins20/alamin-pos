@@ -10,6 +10,8 @@ import {
   firestoreGetCustomers,
   firestoreGetCustomer,
   firestoreCreateCustomer,
+  firestoreUpdateCustomer,
+  firestoreDeleteCustomer,
   firestoreGetCategories,
   firestoreCreateCategory,
   firestoreUpdateCategory,
@@ -30,6 +32,7 @@ import {
   firestoreDeletePaymentMethod,
   firestoreGetExpenses,
   firestoreCreateExpense,
+  firestoreUpdateExpense,
   firestoreDeleteExpense,
   firestoreCreateSale,
   firestoreGetSales,
@@ -42,6 +45,8 @@ import {
   firestoreUpdateSettings,
   firestoreGetSuppliers,
   firestoreCreateSupplier,
+  firestoreUpdateSupplier,
+  firestoreDeleteSupplier,
   firestoreGetPurchases,
   firestoreCreatePurchase,
   firestorePayPurchaseDue,
@@ -169,7 +174,7 @@ export const apiSlice = createApi({
           return { error: { message: e?.message || 'Error loading customer' } };
         }
       },
-      providesTags: (result, error, id) => [{ type: 'Customer', id: String(id) }],
+      providesTags: (result, error, id) => ['Customer', 'Sale', { type: 'Customer', id: String(id) }],
     }),
     createCustomer: builder.mutation<any, any>({
       queryFn: async (custData) => {
@@ -178,6 +183,28 @@ export const apiSlice = createApi({
           return { data };
         } catch (e: any) {
           return { error: { message: e?.message || 'Error creating customer' } };
+        }
+      },
+      invalidatesTags: ['Customer'],
+    }),
+    updateCustomer: builder.mutation<any, { id: IdType; [key: string]: any }>({
+      queryFn: async ({ id, ...patch }) => {
+        try {
+          const data = await firestoreUpdateCustomer(String(id), patch);
+          return { data };
+        } catch (e: any) {
+          return { error: { message: e?.message || 'Error updating customer' } };
+        }
+      },
+      invalidatesTags: ['Customer'],
+    }),
+    deleteCustomer: builder.mutation<any, IdType>({
+      queryFn: async (id) => {
+        try {
+          await firestoreDeleteCustomer(String(id));
+          return { data: { id, success: true } };
+        } catch (e: any) {
+          return { error: { message: e?.message || 'Error deleting customer' } };
         }
       },
       invalidatesTags: ['Customer'],
@@ -589,6 +616,17 @@ export const apiSlice = createApi({
       },
       invalidatesTags: ['Expenses', 'Dashboard'],
     }),
+    updateExpense: builder.mutation<any, { id: IdType; [key: string]: any }>({
+      queryFn: async ({ id, ...patch }) => {
+        try {
+          const data = await firestoreUpdateExpense(String(id), patch);
+          return { data };
+        } catch (e: any) {
+          return { error: { message: e?.message || 'Error updating expense' } };
+        }
+      },
+      invalidatesTags: ['Expenses', 'Dashboard'],
+    }),
     deleteExpense: builder.mutation<any, IdType>({
       queryFn: async (id) => {
         try {
@@ -622,7 +660,7 @@ export const apiSlice = createApi({
           return { error: { message: e?.message || 'Error creating purchase' } };
         }
       },
-      invalidatesTags: ['Purchase', 'Product'],
+      invalidatesTags: ['Purchase', 'Product', 'Dashboard'],
     }),
     getSuppliers: builder.query<any, QueryFilter>({
       queryFn: async () => {
@@ -646,6 +684,28 @@ export const apiSlice = createApi({
       },
       invalidatesTags: ['Supplier'],
     }),
+    updateSupplier: builder.mutation<any, { id: IdType; [key: string]: any }>({
+      queryFn: async ({ id, ...patch }) => {
+        try {
+          const data = await firestoreUpdateSupplier(String(id), patch);
+          return { data };
+        } catch (e: any) {
+          return { error: { message: e?.message || 'Error updating supplier' } };
+        }
+      },
+      invalidatesTags: ['Supplier', 'Purchase'],
+    }),
+    deleteSupplier: builder.mutation<any, IdType>({
+      queryFn: async (id) => {
+        try {
+          await firestoreDeleteSupplier(String(id));
+          return { data: { id, success: true } };
+        } catch (e: any) {
+          return { error: { message: e?.message || 'Error deleting supplier' } };
+        }
+      },
+      invalidatesTags: ['Supplier'],
+    }),
     payPurchaseDue: builder.mutation<any, any>({
       queryFn: async ({ id, amount, paymentMethod }) => {
         try {
@@ -655,7 +715,7 @@ export const apiSlice = createApi({
           return { error: { message: e?.message || 'Error paying purchase due' } };
         }
       },
-      invalidatesTags: ['Purchase', 'Supplier'],
+      invalidatesTags: ['Purchase', 'Supplier', 'Dashboard'],
     }),
   }),
 });
@@ -665,6 +725,8 @@ export const {
   useGetCustomersQuery,
   useGetCustomerQuery,
   useCreateCustomerMutation,
+  useUpdateCustomerMutation,
+  useDeleteCustomerMutation,
   useGetCategoriesQuery,
   useCreateCategoryMutation,
   useUpdateCategoryMutation,
@@ -700,11 +762,14 @@ export const {
   useDeletePaymentMethodMutation,
   useGetExpensesQuery,
   useCreateExpenseMutation,
+  useUpdateExpenseMutation,
   useDeleteExpenseMutation,
   useGetPurchasesQuery,
   useCreatePurchaseMutation,
   useGetSuppliersQuery,
   useCreateSupplierMutation,
+  useUpdateSupplierMutation,
+  useDeleteSupplierMutation,
   usePayPurchaseDueMutation,
   useGetSalesQuery,
   useGetUserSalesQuery,

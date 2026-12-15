@@ -89,8 +89,14 @@ export function SaleInvoiceModal({
   const items = Array.isArray(invoiceData.items) ? invoiceData.items : [];
   const subTotal = Number(invoiceData.totalAmount ?? invoiceData.subtotal ?? 0);
   const discount = Number(invoiceData.discount || 0);
+  const loyaltyDiscount = Number(invoiceData.loyaltyDiscount || 0);
+  const loyaltyPointsUsed = Number(invoiceData.loyaltyPointsUsed || 0);
+  const vatPercent = Number(invoiceData.vatPercent || 0);
   const vat = Number(invoiceData.vat || 0);
-  const netTotal = Number(invoiceData.netTotal ?? Math.max(0, subTotal - discount + vat));
+  const deliveryCharge = Number(invoiceData.deliveryCharge || 0);
+  const netTotal = Number(
+    invoiceData.netTotal ?? Math.max(0, subTotal - discount - loyaltyDiscount + vat + deliveryCharge)
+  );
   const paid = Number(invoiceData.paid || 0);
   const due = Number(invoiceData.due ?? Math.max(0, netTotal - paid));
   const createdDate = invoiceData.createdAt ? new Date(invoiceData.createdAt) : new Date();
@@ -108,8 +114,10 @@ export function SaleInvoiceModal({
               </h2>
               <p className="text-xs text-emerald-700 font-medium">
                 {downloading
-                  ? 'Auto-downloading PDF invoice...'
-                  : 'Order saved successfully — PDF auto-downloaded'}
+                  ? 'Downloading PDF invoice...'
+                  : autoDownload
+                  ? 'Order saved successfully — PDF auto-downloaded'
+                  : 'Order saved successfully — Download PDF or Print below'}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -289,10 +297,22 @@ export function SaleInvoiceModal({
                       <span className="text-red-500">- ৳ {discount.toFixed(2)}</span>
                     </div>
                   )}
+                  {loyaltyDiscount > 0 && (
+                    <div className="flex justify-between py-2 px-2 border-b border-white">
+                      <span>Loyalty Redeem ({loyaltyPointsUsed} pts)</span>
+                      <span className="text-red-500">- ৳ {loyaltyDiscount.toFixed(2)}</span>
+                    </div>
+                  )}
                   {vat > 0 && (
                     <div className="flex justify-between py-2 px-2 border-b border-white">
-                      <span>VAT</span>
+                      <span>VAT {vatPercent > 0 ? `(${vatPercent}%)` : ''}</span>
                       <span>+ ৳ {vat.toFixed(2)}</span>
+                    </div>
+                  )}
+                  {deliveryCharge > 0 && (
+                    <div className="flex justify-between py-2 px-2 border-b border-white">
+                      <span>Delivery Charge</span>
+                      <span>+ ৳ {deliveryCharge.toFixed(2)}</span>
                     </div>
                   )}
                   <div className="flex justify-between py-2 px-2 text-primary font-bold border-b border-gray-300 text-lg mt-2">

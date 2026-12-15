@@ -29,7 +29,7 @@ import {
   useGetCompanyQuery,
   apiSlice,
 } from '../store/apiSlice';
-import { clearCart } from '../store/posSlice';
+import { clearCart, setSelectedShops as setReduxSelectedShops } from '../store/posSlice';
 import { signOutTenant } from '../lib/firebase/tenantAuth';
 import { clearAllCompanyReadCache } from '../lib/firebase/readCache';
 
@@ -74,11 +74,13 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       try {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          setSelectedShops(parsed.map(String));
+          const normalized = parsed.map(String);
+          setSelectedShops(normalized);
+          dispatch(setReduxSelectedShops(normalized));
         }
       } catch {}
     }
-  }, []);
+  }, [dispatch]);
 
   useEffect(() => {
     if (company?.name && typeof window !== 'undefined') {
@@ -120,8 +122,14 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   };
 
   const handleApplyShops = () => {
+    localStorage.setItem('selectedShops', JSON.stringify(selectedShops));
+    dispatch(setReduxSelectedShops(selectedShops));
     setDropdownOpen(false);
-    toast.success('Active showroom filter applied!');
+    const label =
+      selectedShops.length === 0 || (shops && selectedShops.length >= shops.length)
+        ? 'All Showrooms'
+        : `${selectedShops.length} Showroom(s)`;
+    toast.success(`Active filter applied: ${label}`);
   };
 
   const roleName = typeof profile?.role === 'object' ? profile?.role?.name : profile?.role;

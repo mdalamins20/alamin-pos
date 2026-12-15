@@ -2,8 +2,10 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useSelector } from 'react-redux';
 import { Plus, Package } from 'lucide-react';
 import AppLayout from '@/components/AppLayout';
+import { RootState } from '../../store';
 import {
   useGetProductsQuery,
   useDeleteProductMutation,
@@ -15,14 +17,15 @@ import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/ca
 import { ConfirmModal } from '../../components/ui/confirm-modal';
 import { Pagination } from '../../components/ui/pagination';
 import { canPerform } from '../../lib/permissions';
-import { getImageUrl } from '../../lib/utils';
+import { getImageUrl, matchesSelectedShops } from '../../lib/utils';
 import toast from 'react-hot-toast';
 
 export default function InventoryPage() {
-  const { data: products, isLoading } = useGetProductsQuery({});
-  const { data: categories } = useGetCategoriesQuery({});
-  const { data: shops } = useGetShopsQuery({});
+  const { data: products = [], isLoading } = useGetProductsQuery({});
+  const { data: categories = [] } = useGetCategoriesQuery({});
+  const { data: shops = [] } = useGetShopsQuery({});
   const { data: profile } = useGetAuthProfileQuery({});
+  const selectedShops = useSelector((state: RootState) => state.pos.selectedShops);
   const [deleteProduct] = useDeleteProductMutation();
 
   const canAdd = canPerform(profile, 'Inventory', 'add');
@@ -38,6 +41,7 @@ export default function InventoryPage() {
 
   const filteredProducts =
     products?.filter((p: any) => {
+      if (!matchesSelectedShops(p.shopId, selectedShops, shops.length)) return false;
       const q = search.trim().toLowerCase();
       const matchesSearch =
         !q ||
@@ -58,7 +62,7 @@ export default function InventoryPage() {
     } catch (err: any) {
       console.warn('Failed to delete product:', err);
       const errMsg =
-        err?.data?.message || 'Failed to delete product. It might be linked to existing sales.';
+        err?.message || err?.data?.message || 'Failed to delete product. It might be linked to existing sales.';
       toast.error(errMsg);
     } finally {
       setIsDeleting(false);
@@ -198,9 +202,11 @@ export default function InventoryPage() {
                           <td className="py-2.5 pr-3">
                             <span
                               className={`px-2 py-1 rounded-full text-xs font-bold ${
-                                Number(p.stock) < 10
-                                  ? 'bg-destructive/10 text-destructive'
-                                  : 'bg-success/10 text-success'
+                                Number(p.stock) <= 0
+                                  ? 'bg-red-100 text-red-700'
+                                  : Number(p.stock) < 5
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-emerald-100 text-emerald-700'
                               }`}
                             >
                               {p.stock}

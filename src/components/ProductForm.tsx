@@ -117,7 +117,7 @@ export function ProductForm({
       setShowQuickCategory(false);
       toast.success(`Category "${created.name}" created & selected!`);
     } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to add category.');
+      toast.error(err?.message || err?.data?.message || 'Failed to add category.');
     } finally {
       setCreatingCat(false);
     }

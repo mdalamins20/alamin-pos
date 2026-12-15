@@ -2,9 +2,12 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { useSelector } from 'react-redux';
 import AppLayout from '@/components/AppLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
+import { RootState } from '../../store';
+import { formatDateBD, matchesSelectedShops } from '../../lib/utils';
 import {
   TrendingUp,
   Wallet,
@@ -20,6 +23,7 @@ import {
   Package,
   BarChart3,
   Clock,
+  Target,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -35,6 +39,10 @@ import {
   useGetProductsQuery,
   useGetCustomersQuery,
   useGetExpensesQuery,
+  useGetPurchasesQuery,
+  useGetShopsQuery,
+  useGetSettingsQuery,
+  useGetUsersQuery,
   useGetCompanyQuery,
 } from '../../store/apiSlice';
 
@@ -71,6 +79,7 @@ interface DayBucket {
   cashCollected: number;
   dueAmount: number;
   expenses: number;
+  purchasePaid: number;
   cashBalance: number;
   grossProfit: number;
   netProfit: number;
@@ -81,6 +90,7 @@ interface DayBucket {
 function aggregateWindow(
   sales: any[],
   expenses: any[],
+  purchases: any[],
   productCostMap: Map<string, number>,
   startDate?: string,
   endDate?: string
@@ -90,6 +100,8 @@ function aggregateWindow(
   let totalDueAmount = 0;
   let grossProfit = 0;
   let totalExpenses = 0;
+  let totalPurchasePaid = 0;
+  let totalSupplierDue = 0;
   let returnedCount = 0;
   let returnedAmount = 0;
   let activeSalesCount = 0;
@@ -104,6 +116,7 @@ function aggregateWindow(
         cashCollected: 0,
         dueAmount: 0,
         expenses: 0,
+        purchasePaid: 0,
         cashBalance: 0,
         grossProfit: 0,
         netProfit: 0,
@@ -158,6 +171,7 @@ function aggregateWindow(
         saleProfit += itemTotal - pPrice * qty;
       }
       saleProfit -= Number(sale.discount) || 0;
+      saleProfit -= Number(sale.loyaltyDiscount) || 0;
       grossProfit += saleProfit;
 
       const dayRow = ensureDay(sDate || 'Unknown');
@@ -168,7 +182,6 @@ function aggregateWindow(
       dayRow.salesCount += 1;
     }
 
-    // Attribute subsequent due payments to the exact date they were collected
     for (const p of laterPayments) {
       const pAmt = Number(p.amount) || 0;
       if (pAmt <= 0) continue;
@@ -191,10 +204,38 @@ function aggregateWindow(
     }
   }
 
+  // Track supplier purchase payments (cash out) & supplier payables accurately by payment date
+  for (const pur of purchases) {
+    const purDate = toLocalYMD(pur.date || pur.createdAt);
+    const pPaid = Number(pur.paid) || 0;
+    const pDue = Number(pur.due) || 0;
+    const purPayments = Array.isArray(pur.payments) ? pur.payments : [];
+    const laterPurSum = purPayments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0);
+    const initialPurPaid = Math.max(0, pPaid - laterPurSum);
+
+    if (inRange(purDate)) {
+      totalSupplierDue += pDue;
+      if (initialPurPaid > 0) {
+        totalPurchasePaid += initialPurPaid;
+        if (purDate) ensureDay(purDate).purchasePaid += initialPurPaid;
+      }
+    }
+
+    for (const pp of purPayments) {
+      const amt = Number(pp.amount) || 0;
+      if (amt <= 0) continue;
+      const ppDate = toLocalYMD(pp.date || pp.createdAt || pur.createdAt);
+      if (inRange(ppDate)) {
+        totalPurchasePaid += amt;
+        if (ppDate) ensureDay(ppDate).purchasePaid += amt;
+      }
+    }
+  }
+
   const dailyList = Object.values(dayMap)
     .map((row) => ({
       ...row,
-      cashBalance: row.cashCollected - row.expenses,
+      cashBalance: row.cashCollected - row.expenses - row.purchasePaid,
       netProfit: row.grossProfit - row.expenses,
     }))
     .sort((a, b) => b.date.localeCompare(a.date));
@@ -204,7 +245,9 @@ function aggregateWindow(
     totalCashCollected,
     totalDueAmount,
     totalExpenses,
-    cashBalance: totalCashCollected - totalExpenses,
+    totalPurchasePaid,
+    totalSupplierDue,
+    cashBalance: totalCashCollected - totalExpenses - totalPurchasePaid,
     grossProfit,
     netProfit: grossProfit - totalExpenses,
     returnedCount,
@@ -223,25 +266,48 @@ export default function Dashboard() {
   const [dailyDate, setDailyDate] = useState(todayStr);
   const [monthlyMonth, setMonthlyMonth] = useState(currentMonthStr);
 
-  // Single-pass cached queries (shared across POS, Inventory, Customers, Expenses!)
-  const { data: sales = [], isLoading: loadingSales } = useGetSalesQuery({});
-  const { data: products = [], isLoading: loadingProducts } = useGetProductsQuery({});
+  // Single-pass cached queries (shared across POS, Inventory, Customers, Expenses, Purchases!)
+  const { data: rawSales = [], isLoading: loadingSales } = useGetSalesQuery({});
+  const { data: rawProducts = [], isLoading: loadingProducts } = useGetProductsQuery({});
   const { data: customers = [] } = useGetCustomersQuery({});
-  const { data: expenses = [], isLoading: loadingExpenses } = useGetExpensesQuery({});
+  const { data: rawExpenses = [], isLoading: loadingExpenses } = useGetExpensesQuery({});
+  const { data: rawPurchases = [] } = useGetPurchasesQuery({});
+  const { data: shops = [] } = useGetShopsQuery({});
+  const { data: settings } = useGetSettingsQuery();
+  const { data: users = [] } = useGetUsersQuery({});
   const { data: company } = useGetCompanyQuery({});
+  const selectedShops = useSelector((state: RootState) => state.pos.selectedShops);
+
+  // Instant 0ms Multi-Shop Filtering (reacts immediately when Sidebar shop filter changes)
+  const sales = useMemo(
+    () => rawSales.filter((s: any) => matchesSelectedShops(s.shopId, selectedShops, shops.length)),
+    [rawSales, selectedShops, shops.length]
+  );
+  const products = useMemo(
+    () => rawProducts.filter((p: any) => matchesSelectedShops(p.shopId, selectedShops, shops.length)),
+    [rawProducts, selectedShops, shops.length]
+  );
+  const expenses = useMemo(
+    () => rawExpenses.filter((e: any) => matchesSelectedShops(e.shopId, selectedShops, shops.length)),
+    [rawExpenses, selectedShops, shops.length]
+  );
+  const purchases = useMemo(
+    () => rawPurchases.filter((p: any) => matchesSelectedShops(p.shopId, selectedShops, shops.length)),
+    [rawPurchases, selectedShops, shops.length]
+  );
 
   const isInitialLoading =
-    (loadingSales && sales.length === 0) ||
-    (loadingProducts && products.length === 0) ||
-    (loadingExpenses && expenses.length === 0);
+    (loadingSales && rawSales.length === 0) ||
+    (loadingProducts && rawProducts.length === 0) ||
+    (loadingExpenses && rawExpenses.length === 0);
 
   const productCostMap = useMemo(() => {
     const map = new Map<string, number>();
-    for (const p of products) {
+    for (const p of rawProducts) {
       map.set(String(p.id), Number(p.purchasePrice) || 0);
     }
     return map;
-  }, [products]);
+  }, [rawProducts]);
 
   const monthlyRange = useMemo(() => {
     if (!monthlyMonth) return { startDate: '', endDate: '' };
@@ -265,32 +331,39 @@ export default function Dashboard() {
     };
   }, [currentMonthStr]);
 
-  // All-time running cash balance (Total Sales & Due Cash In - Total Expenses = Current Cash in Hand)
+  // All-time running cash balance (Total Sales & Due Cash In - Total Expenses - Total Purchase Payments)
   const allTimeStats = useMemo(
-    () => aggregateWindow(sales, expenses, productCostMap),
-    [sales, expenses, productCostMap]
+    () => aggregateWindow(sales, expenses, purchases, productCostMap),
+    [sales, expenses, purchases, productCostMap]
   );
 
   // Instant 0ms client-side aggregations from cached collections
-  const heroStats = useMemo(() => {
-    if (heroPeriod === 'today') {
-      return aggregateWindow(sales, expenses, productCostMap, todayStr, todayStr);
-    }
-    if (heroPeriod === 'month') {
-      return aggregateWindow(
+  const thisMonthStats = useMemo(
+    () =>
+      aggregateWindow(
         sales,
         expenses,
+        purchases,
         productCostMap,
         currentMonthRange.startDate,
         currentMonthRange.endDate
-      );
+      ),
+    [sales, expenses, purchases, productCostMap, currentMonthRange]
+  );
+
+  const heroStats = useMemo(() => {
+    if (heroPeriod === 'today') {
+      return aggregateWindow(sales, expenses, purchases, productCostMap, todayStr, todayStr);
+    }
+    if (heroPeriod === 'month') {
+      return thisMonthStats;
     }
     return allTimeStats;
-  }, [sales, expenses, productCostMap, heroPeriod, todayStr, currentMonthRange, allTimeStats]);
+  }, [sales, expenses, purchases, productCostMap, heroPeriod, todayStr, thisMonthStats, allTimeStats]);
 
   const dailyStats = useMemo(
-    () => aggregateWindow(sales, expenses, productCostMap, dailyDate, dailyDate),
-    [sales, expenses, productCostMap, dailyDate]
+    () => aggregateWindow(sales, expenses, purchases, productCostMap, dailyDate, dailyDate),
+    [sales, expenses, purchases, productCostMap, dailyDate]
   );
 
   const monthlyStats = useMemo(
@@ -298,12 +371,34 @@ export default function Dashboard() {
       aggregateWindow(
         sales,
         expenses,
+        purchases,
         productCostMap,
         monthlyRange.startDate,
         monthlyRange.endDate
       ),
-    [sales, expenses, productCostMap, monthlyRange]
+    [sales, expenses, purchases, productCostMap, monthlyRange]
   );
+
+  // Monthly Sales Target Progress (from General Settings or combined Staff Monthly Targets)
+  const currentYearNum = new Date().getFullYear();
+  const currentMonthNum = new Date().getMonth() + 1;
+  const monthlySalesTarget = useMemo(() => {
+    const settingsTarget = Number(settings?.monthlySalesTarget) || 0;
+    if (settingsTarget > 0) return settingsTarget;
+    return users.reduce((sum: number, u: any) => {
+      const mTarget =
+        Number(
+          u.targets?.find((t: any) => Number(t.year) === currentYearNum && Number(t.month) === currentMonthNum)
+            ?.amount
+        ) || Number(u.salesTarget) || 0;
+      return sum + mTarget;
+    }, 0);
+  }, [settings?.monthlySalesTarget, users, currentYearNum, currentMonthNum]);
+
+  const targetProgressPct =
+    monthlySalesTarget > 0
+      ? Math.min(100, Math.round((thisMonthStats.totalRevenue / monthlySalesTarget) * 100))
+      : 0;
 
   const chartSeries = useMemo(() => {
     return [...monthlyStats.dailyStats].reverse();
@@ -311,7 +406,7 @@ export default function Dashboard() {
 
   const lowStockItems = useMemo(() => {
     return products
-      .filter((p: any) => Number(p.stock) <= 5)
+      .filter((p: any) => Number(p.stock) < 5)
       .sort((a: any, b: any) => Number(a.stock) - Number(b.stock))
       .slice(0, 8);
   }, [products]);
@@ -481,17 +576,31 @@ export default function Dashboard() {
               </div>
               <div className="mt-4 pt-3 border-t border-amber-100 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>
-                  Cash In (Sales &amp; Dues):{' '}
+                  Cash In:{' '}
                   <strong className="text-emerald-700">
                     +৳ {formatMoney(allTimeStats.totalCashCollected)}
                   </strong>
                 </span>
                 <span>
-                  Total Expenses:{' '}
+                  Expenses:{' '}
                   <strong className="text-destructive">
                     -৳ {formatMoney(allTimeStats.totalExpenses)}
                   </strong>
                 </span>
+                <span>
+                  Purchases:{' '}
+                  <strong className="text-rose-700">
+                    -৳ {formatMoney(allTimeStats.totalPurchasePaid)}
+                  </strong>
+                </span>
+                {allTimeStats.totalSupplierDue > 0 && (
+                  <span>
+                    Supplier Due:{' '}
+                    <strong className="text-amber-700">
+                      ৳ {formatMoney(allTimeStats.totalSupplierDue)}
+                    </strong>
+                  </span>
+                )}
               </div>
             </div>
 
@@ -614,6 +723,54 @@ export default function Dashboard() {
             </div>
           </section>
         )}
+
+        {/* Monthly Sales Target Tracker */}
+        <section className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-sm">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-primary/10 p-2.5 text-primary shrink-0">
+                <Target className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-foreground">
+                  Monthly Sales Target ({currentMonthStr})
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  {monthlySalesTarget > 0
+                    ? `Achieved ৳ ${formatMoney(thisMonthStats.totalRevenue)} of ৳ ${formatMoney(monthlySalesTarget)} target`
+                    : 'Set a Monthly Sales Target in Settings to track showroom achievement.'}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              {monthlySalesTarget > 0 ? (
+                <div className="text-right">
+                  <span className="text-lg font-extrabold text-primary tabular-nums">{targetProgressPct}%</span>
+                  <p className="text-[11px] text-muted-foreground">
+                    Remaining: ৳ {formatMoney(Math.max(0, monthlySalesTarget - thisMonthStats.totalRevenue))}
+                  </p>
+                </div>
+              ) : (
+                <Link
+                  href="/settings"
+                  className="px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90"
+                >
+                  Set Target
+                </Link>
+              )}
+            </div>
+          </div>
+          {monthlySalesTarget > 0 && (
+            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className={`h-full rounded-full transition-all duration-500 ${
+                  targetProgressPct >= 100 ? 'bg-emerald-500' : 'bg-primary'
+                }`}
+                style={{ width: `${targetProgressPct}%` }}
+              />
+            </div>
+          )}
+        </section>
 
         {/* Main Content Grid: Chart + Breakdown (Left 2/3) & Live Feeds (Right 1/3) */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -774,6 +931,7 @@ export default function Dashboard() {
                           <th className="py-2.5 pr-3 font-semibold text-emerald-700">Cash In</th>
                           <th className="py-2.5 pr-3 font-semibold text-amber-700">Due</th>
                           <th className="py-2.5 pr-3 font-semibold text-destructive">Expenses</th>
+                          <th className="py-2.5 pr-3 font-semibold text-rose-700">Purchases</th>
                           <th className="py-2.5 pr-3 font-semibold text-[#3E2723]">Cash Balance</th>
                           <th className="py-2.5 font-semibold text-emerald-700 text-right">Net Profit</th>
                         </tr>
@@ -781,7 +939,7 @@ export default function Dashboard() {
                       <tbody>
                         {activeRows.map((day) => (
                           <tr key={day.date} className="border-b last:border-0 hover:bg-muted/40">
-                            <td className="py-2.5 pr-3 font-medium whitespace-nowrap">{day.date}</td>
+                            <td className="py-2.5 pr-3 font-medium whitespace-nowrap">{formatDateBD(day.date)}</td>
                             <td className="py-2.5 pr-3">{day.salesCount}</td>
                             <td className="py-2.5 pr-3 whitespace-nowrap">৳ {formatMoney(day.revenue)}</td>
                             <td className="py-2.5 pr-3 text-emerald-700 whitespace-nowrap">
@@ -792,6 +950,9 @@ export default function Dashboard() {
                             </td>
                             <td className="py-2.5 pr-3 text-destructive whitespace-nowrap">
                               ৳ {formatMoney(day.expenses)}
+                            </td>
+                            <td className="py-2.5 pr-3 text-rose-700 whitespace-nowrap">
+                              ৳ {formatMoney(day.purchasePaid)}
                             </td>
                             <td
                               className={`py-2.5 pr-3 font-semibold whitespace-nowrap ${
@@ -842,7 +1003,7 @@ export default function Dashboard() {
                             {sale.customer?.name || 'Walk-in Customer'}
                           </p>
                           <p className="text-[11px] text-muted-foreground">
-                            {sale.invoiceNo} • {toLocalYMD(sale.createdAt)}
+                            {sale.invoiceNo} • {formatDateBD(sale.createdAt)}
                           </p>
                         </div>
                         <div className="text-right shrink-0">

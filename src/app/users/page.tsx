@@ -1,7 +1,7 @@
 'use client';
 import AppLayout from '@/components/AppLayout';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
@@ -42,9 +42,20 @@ export default function UsersPage() {
     password: '',
     roleId: '',
     shopId: '',
+    salesTarget: '',
     profilePicture: null as string | null,
     permissions: {} as Record<string, { view: boolean, add: boolean, edit: boolean, delete: boolean }>
   });
+
+  // Close Add/Edit User modal when pressing Escape
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') handleCloseModal();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isModalOpen]);
 
   const roleName = typeof profile?.role === 'object' ? profile?.role?.name : profile?.role;
   const isAdmin = !roleName || String(roleName).toLowerCase() === 'admin';
@@ -70,6 +81,7 @@ export default function UsersPage() {
         password: '',
         roleId: user.roleId ? String(user.roleId) : '',
         shopId: user.shopId ? String(user.shopId) : '',
+        salesTarget: user.salesTarget ? String(user.salesTarget) : '',
         profilePicture: null,
         permissions: defaultPerms
       });
@@ -86,6 +98,7 @@ export default function UsersPage() {
         password: '',
         roleId: '',
         shopId: '',
+        salesTarget: '',
         profilePicture: null,
         permissions: defaultPerms
       });
@@ -115,6 +128,7 @@ export default function UsersPage() {
         email: formData.email.trim(),
         roleId: formData.roleId,
         shopId: formData.shopId,
+        salesTarget: formData.salesTarget ? Number(formData.salesTarget) || 0 : 0,
         permissions: formData.permissions
       };
       if (!editingUserId && trimmedPassword) payload.password = trimmedPassword;
@@ -346,10 +360,22 @@ export default function UsersPage() {
                 </div>
                 <div>
                   <label className="text-sm font-medium">Shop Access</label>
-                  <select required value={formData.shopId} onChange={(e) => setFormData({ ...formData, shopId: e.target.value })} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1">
-                    <option value="" disabled>Select Shop</option>
+                  <select value={formData.shopId} onChange={(e) => setFormData({ ...formData, shopId: e.target.value })} className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm mt-1">
+                    <option value="">All Showrooms</option>
                     {shops?.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
                   </select>
+                </div>
+                <div>
+                  <label className="text-sm font-medium">Monthly Sales Target (৳)</label>
+                  <Input
+                    type="number"
+                    min="0"
+                    step="100"
+                    placeholder="e.g. 500000"
+                    value={formData.salesTarget}
+                    onChange={(e) => setFormData({ ...formData, salesTarget: e.target.value })}
+                    className="mt-1"
+                  />
                 </div>
               </div>
 
@@ -384,7 +410,14 @@ export default function UsersPage() {
                 </div>
               </div>
 
-              <div className="flex justify-end pt-4 border-t">
+              <div className="flex justify-end gap-3 pt-4 border-t">
+                <button
+                  type="button"
+                  onClick={handleCloseModal}
+                  className="px-5 py-2 border border-border rounded-md font-medium text-sm hover:bg-muted transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
                 <button
                   type="submit"
                   disabled={isSaving}

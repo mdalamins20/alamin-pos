@@ -41,13 +41,13 @@ rules_version = '2';
 //    - shops/{shopId}: showroom profiles (name, address, phone, phone2, email, logo, categories, companyId, timestamps)
 //    - products/{productId}: inventory items (name, barcode, prices, stock, categoryId, shopId, image, companyId, timestamps)
 //    - categories/{categoryId}: product categories (name, description, shopId, companyId, timestamps)
-//    - customers/{customerId}: customer records (name, phone, address, totalDue, loyaltyPoints, shopId, companyId, timestamps)
-//    - sales/{saleId}: POS invoices & due payments (invoiceNo, items, totals, paid, due, payments, shopId, customerId, companyId, timestamps)
-//    - expenses/{expenseId}: showroom expenses (title, amount, description, shopId, date, companyId, timestamps)
+//    - customers/{customerId}: customer records (name, phone, phone2, email, address, notes, totalDue, loyaltyPoints, shopId, companyId, timestamps)
+//    - sales/{saleId}: POS invoices & due payments (invoiceNo, items, totals, vatPercent, deliveryCharge, loyaltyPointsUsed, loyaltyDiscount, paid, due, payments, lastPayment*, shopId, customerId, companyId, timestamps)
+//    - expenses/{expenseId}: showroom expenses (title, amount, category, description, shopId, shop, shopName, date, companyId, timestamps)
 //    - suppliers/{supplierId}: vendor records (name, phone, email, address, shopId, companyId, timestamps)
 //    - purchases/{purchaseId}: stock purchases & due payments (items, total, paid, due, payments, supplierId, shopId, companyId, timestamps)
 //    - paymentMethods/{methodId}: payment gateways/methods (name, isActive, companyId, timestamps)
-//    - settings/{settingId}: company-wide settings (e.g. 'general': appName, currency, vatPercentage, invoiceHeader, invoiceFooter)
+//    - settings/{settingId}: company-wide settings (e.g. 'general': appName, currency, vatPercentage, invoiceHeader, invoiceFooter, invoicePrefix, monthlySalesTarget, loyaltyRate, phone, address, email, logo)
 //    - staff/{staffId}: company staff directory & monthly sales targets (supports dynamic target_YYYY_MM fields)
 //
 // 4. Collection: staffInvites/{emailLower}
@@ -210,6 +210,14 @@ service cloud.firestore {
              (data[field] is string && data[field].size() <= maxLen);
     }
 
+    // Allows string IDs (<= maxLen) or legacy numeric int IDs (from older imports/records)
+    function isValidOptId(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen) ||
+             (data[field] is int);
+    }
+
     function isValidOptNum(data, field, minVal, maxVal) {
       return !(field in data) ||
              data[field] == null ||
@@ -232,7 +240,10 @@ service cloud.firestore {
       return !(field in data) ||
              data[field] == null ||
              data[field] is timestamp ||
-             (data[field] is string && data[field].size() <= 64);
+             (data[field] is string && data[field].size() <= 64) ||
+             (data[field] is map &&
+              data[field].size() == 2 &&
+              data[field].keys().hasOnly(['seconds', 'nanoseconds', '_seconds', '_nanoseconds']));
     }
 
     function isValidOptList(data, field, maxSize) {
@@ -259,10 +270,11 @@ service cloud.firestore {
                data[field].matches('^/.*')));
     }
 
-    // Prevents cross-tenant companyId spoofing on subcollection docs
+    // Prevents cross-tenant companyId spoofing on subcollection docs (treats '' like unset/null)
     function hasValidTenantCompanyId(data, companyId) {
       return !('companyId' in data) ||
              data.companyId == null ||
+             data.companyId == '' ||
              data.companyId == companyId;
     }
 
@@ -270,7 +282,9 @@ service cloud.firestore {
       return hasValidTenantCompanyId(request.resource.data, companyId) &&
              (!('companyId' in resource.data) ||
               resource.data.companyId == null ||
-              request.resource.data.companyId == resource.data.companyId);
+              resource.data.companyId == '' ||
+              ('companyId' in request.resource.data &&
+               request.resource.data.companyId == resource.data.companyId));
     }
 
     // =========================================================================
@@ -424,39 +438,45 @@ service cloud.firestore {
     }
 
     function isValidCustomer(data, companyId) {
-      return data.keys().size() <= 25 &&
+      return data.keys().size() <= 30 &&
              hasValidTenantCompanyId(data, companyId) &&
-             ('name' in data && isNonEmptyStr(data.name, 200)) &&
+             isValidOptId(data, 'id', 128) &&
+             isValidOptStr(data, 'name', 200) &&
              isValidOptStr(data, 'phone', 40) &&
              isValidOptStr(data, 'phone2', 40) &&
              isValidOptStr(data, 'email', 254) &&
              isValidOptStr(data, 'address', 500) &&
+             isValidOptStr(data, 'notes', 2000) &&
              isValidOptNum(data, 'totalDue', 0, 1000000000000) &&
              isValidOptNum(data, 'loyaltyPoints', 0, 1000000000) &&
-             isValidOptStr(data, 'shopId', 128) &&
+             isValidOptId(data, 'shopId', 128) &&
              isValidOptDateValue(data, 'createdAt') &&
              isValidOptDateValue(data, 'updatedAt');
     }
 
     function isValidSale(data, companyId) {
-      return data.keys().size() <= 45 &&
+      return data.keys().size() <= 60 &&
              hasValidTenantCompanyId(data, companyId) &&
-             isValidOptStr(data, 'id', 128) &&
-             ('invoiceNo' in data && isNonEmptyStr(data.invoiceNo, 100)) &&
-             isValidOptStr(data, 'shopId', 128) &&
-             isValidOptMap(data, 'shop', 20) &&
-             isValidOptStr(data, 'customerId', 128) &&
+             isValidOptId(data, 'id', 128) &&
+             isValidOptStr(data, 'invoiceNo', 100) &&
+             isValidOptId(data, 'shopId', 128) &&
+             isValidOptMap(data, 'shop', 30) &&
+             isValidOptId(data, 'customerId', 128) &&
              isValidOptStr(data, 'customerName', 200) &&
              isValidOptStr(data, 'customerPhone', 40) &&
-             isValidOptMap(data, 'customer', 20) &&
-             isValidOptStr(data, 'sellerId', 128) &&
+             isValidOptMap(data, 'customer', 30) &&
+             isValidOptId(data, 'sellerId', 128) &&
              isValidOptStr(data, 'sellerName', 150) &&
              isValidOptList(data, 'items', 500) &&
-             isValidOptList(data, 'payments', 200) &&
+             isValidOptList(data, 'payments', 500) &&
              isValidOptNum(data, 'totalAmount', 0, 1000000000000) &&
              isValidOptNum(data, 'subtotal', 0, 1000000000000) &&
              isValidOptNum(data, 'discount', 0, 1000000000000) &&
+             isValidOptNum(data, 'vatPercent', 0, 100) &&
              isValidOptNum(data, 'vat', 0, 1000000000000) &&
+             isValidOptNum(data, 'deliveryCharge', 0, 1000000000000) &&
+             isValidOptNum(data, 'loyaltyPointsUsed', 0, 1000000000) &&
+             isValidOptNum(data, 'loyaltyDiscount', 0, 1000000000000) &&
              isValidOptNum(data, 'netTotal', 0, 1000000000000) &&
              isValidOptNum(data, 'paid', 0, 1000000000000) &&
              isValidOptNum(data, 'due', 0, 1000000000000) &&
@@ -467,7 +487,7 @@ service cloud.firestore {
              isValidOptStr(data, 'status', 50) &&
              isValidOptStr(data, 'deliveryStatus', 50) &&
              isValidOptDateValue(data, 'deliveryDate') &&
-             isValidOptStr(data, 'note', 1000) &&
+             isValidOptStr(data, 'note', 2000) &&
              isValidOptDateValue(data, 'createdAt') &&
              isValidOptDateValue(data, 'updatedAt');
     }
@@ -475,11 +495,14 @@ service cloud.firestore {
     function isValidExpense(data, companyId) {
       return data.keys().size() <= 25 &&
              hasValidTenantCompanyId(data, companyId) &&
+             isValidOptId(data, 'id', 128) &&
              ('title' in data && isNonEmptyStr(data.title, 200)) &&
              ('amount' in data && data.amount is number && data.amount >= 0 && data.amount <= 1000000000000) &&
              isValidOptStr(data, 'category', 100) &&
              isValidOptStr(data, 'description', 1000) &&
-             isValidOptStr(data, 'shopId', 128) &&
+             isValidOptId(data, 'shopId', 128) &&
+             isValidOptMap(data, 'shop', 20) &&
+             isValidOptStr(data, 'shopName', 200) &&
              isValidOptDateValue(data, 'date') &&
              isValidOptDateValue(data, 'createdAt') &&
              isValidOptDateValue(data, 'updatedAt');
@@ -532,11 +555,19 @@ service cloud.firestore {
     function isValidSettings(data, companyId) {
       return data.keys().size() <= 40 &&
              hasValidTenantCompanyId(data, companyId) &&
+             isValidOptStr(data, 'id', 128) &&
              isValidOptStr(data, 'appName', 200) &&
              isValidOptStr(data, 'currency', 20) &&
              isValidOptNum(data, 'vatPercentage', 0, 100) &&
              isValidOptStr(data, 'invoiceHeader', 500) &&
              isValidOptStr(data, 'invoiceFooter', 1000) &&
+             isValidOptStr(data, 'invoicePrefix', 20) &&
+             isValidOptNum(data, 'monthlySalesTarget', 0, 1000000000000) &&
+             isValidOptNum(data, 'loyaltyRate', 0, 100000) &&
+             isValidOptStr(data, 'phone', 40) &&
+             isValidOptStr(data, 'address', 500) &&
+             isValidOptStr(data, 'email', 254) &&
+             isValidOptImage(data, 'logo') &&
              isValidOptDateValue(data, 'createdAt') &&
              isValidOptDateValue(data, 'updatedAt');
     }
@@ -698,10 +729,17 @@ service cloud.firestore {
       match /customers/{customerId} {
         allow read: if isCompanyMember(companyId);
         allow create: if isCompanyMember(companyId) &&
+                         ('name' in request.resource.data &&
+                          isNonEmptyStr(request.resource.data.name, 200)) &&
                          isValidCustomer(request.resource.data, companyId);
         allow update: if isCompanyMember(companyId) &&
                          tenantCompanyIdNotTampered(companyId) &&
                          immutableIfPresent('createdAt') &&
+                         (!('name' in resource.data) ||
+                          resource.data.name == null ||
+                          resource.data.name == '' ||
+                          ('name' in request.resource.data &&
+                           isNonEmptyStr(request.resource.data.name, 200))) &&
                          isValidCustomer(request.resource.data, companyId);
         allow delete: if isCompanyAdmin(companyId);
       }
@@ -709,10 +747,17 @@ service cloud.firestore {
       match /sales/{saleId} {
         allow read: if isCompanyMember(companyId);
         allow create: if isCompanyMember(companyId) &&
+                         ('invoiceNo' in request.resource.data &&
+                          isNonEmptyStr(request.resource.data.invoiceNo, 100)) &&
                          isValidSale(request.resource.data, companyId);
         allow update: if isCompanyMember(companyId) &&
                          tenantCompanyIdNotTampered(companyId) &&
                          immutableIfPresent('createdAt') &&
+                         (!('invoiceNo' in resource.data) ||
+                          resource.data.invoiceNo == null ||
+                          resource.data.invoiceNo == '' ||
+                          ('invoiceNo' in request.resource.data &&
+                           isNonEmptyStr(request.resource.data.invoiceNo, 100))) &&
                          isValidSale(request.resource.data, companyId);
         allow delete: if isCompanyAdmin(companyId);
       }

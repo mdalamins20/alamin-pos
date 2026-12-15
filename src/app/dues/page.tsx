@@ -1,24 +1,40 @@
 'use client';
 import AppLayout from '@/components/AppLayout';
 
-import { useState, useRef } from 'react';
+import { useState, useMemo } from 'react';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../store';
 import { useGetDuesQuery, usePayDueMutation, useGetShopsQuery, useGetPaymentMethodsQuery } from '../../store/apiSlice';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
 import { Input } from '../../components/ui/input';
-import { getImageUrl } from '../../lib/utils';
+import { getImageUrl, formatDateBD, formatDateTimeBD, matchesSelectedShops } from '../../lib/utils';
 import { downloadInvoicePDF } from '../../utils/pdfGenerator';
 import toast from 'react-hot-toast';
 
 export default function DuesPage() {
-  const { data: dues, isLoading } = useGetDuesQuery({});
-  const { data: shops } = useGetShopsQuery({});
-  const { data: paymentMethodsList } = useGetPaymentMethodsQuery({});
+  const { data: rawDues = [], isLoading } = useGetDuesQuery({});
+  const { data: shops = [] } = useGetShopsQuery({});
+  const { data: paymentMethodsList = [] } = useGetPaymentMethodsQuery({});
+  const selectedShops = useSelector((state: RootState) => state.pos.selectedShops);
   const [payDue] = usePayDueMutation();
-  
+
+  const dues = useMemo(
+    () => rawDues.filter((s: any) => matchesSelectedShops(s.shopId, selectedShops, shops.length)),
+    [rawDues, selectedShops, shops.length]
+  );
+
+  const activePaymentMethods = useMemo(() => {
+    const active = (paymentMethodsList || []).filter((pm: any) => pm.isActive !== false && pm.name);
+    if (active.length > 0) {
+      return active.map((pm: any) => String(pm.name).trim().toUpperCase());
+    }
+    return ['CASH', 'BKASH', 'NAGAD', 'BANK', 'CARD'];
+  }, [paymentMethodsList]);
+
   const [selectedSale, setSelectedSale] = useState<any>(null);
   const [isPaying, setIsPaying] = useState(false);
   const [payAmount, setPayAmount] = useState<string>('');
-  const [paymentMethod, setPaymentMethod] = useState<string>('Cash');
+  const [paymentMethod, setPaymentMethod] = useState<string>('CASH');
   
   // For Invoice Print
   const [showInvoice, setShowInvoice] = useState(false);
@@ -37,7 +53,7 @@ export default function DuesPage() {
 
     const previousPaid = Number(selectedSale.paid || 0);
     const previousDue = Number(selectedSale.due || 0);
-    const chosenMethod = paymentMethod || 'Cash';
+    const chosenMethod = paymentMethod || activePaymentMethods[0] || 'CASH';
 
     setIsPaying(true);
     try {
@@ -61,14 +77,14 @@ export default function DuesPage() {
       
       setSelectedSale(null);
       setPayAmount('');
-      setPaymentMethod('Cash');
+      setPaymentMethod(activePaymentMethods[0] || 'CASH');
       
       // Show Invoice
       setShowInvoice(true);
       toast.success('Due payment recorded successfully!');
-    } catch (err) {
-      console.error(err);
-      toast.error('Failed to record payment.');
+    } catch (err: any) {
+      console.error('Pay Due error:', err);
+      toast.error(err?.message || err?.data?.message || 'Failed to record payment.');
     } finally {
       setIsPaying(false);
     }
@@ -115,7 +131,7 @@ export default function DuesPage() {
                         {dues?.map((sale: any) => (
                           <tr key={sale.id} className="border-b hover:bg-gray-50">
                             <td className="p-3">{sale.invoiceNo || 'N/A'}</td>
-                            <td className="p-3">{new Date(sale.createdAt).toLocaleDateString()}</td>
+                            <td className="p-3">{formatDateBD(sale.createdAt)}</td>
                             <td className="p-3">{sale.customer?.name || 'Walk-in Customer'}</td>
                             <td className="p-3">{sale.customer?.phone || '-'}</td>
                             <td className="p-3 text-right">৳ {Number(sale.netTotal || 0).toFixed(2)}</td>
@@ -126,7 +142,7 @@ export default function DuesPage() {
                                 onClick={() => {
                                   setSelectedSale(sale);
                                   setPayAmount(sale.due.toString());
-                                  setPaymentMethod('Cash');
+                                  setPaymentMethod(activePaymentMethods[0] || 'CASH');
                                 }}
                                 className="px-3 py-1 bg-primary text-white rounded text-sm hover:bg-primary/90 shadow"
                               >
@@ -170,16 +186,8 @@ export default function DuesPage() {
                     onChange={(e) => setPaymentMethod(e.target.value)}
                     className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-medium"
                   >
-                    <option value="Cash">Cash</option>
-                    <option value="bKash">bKash</option>
-                    <option value="Nagad">Nagad</option>
-                    <option value="Rocket">Rocket</option>
-                    <option value="Card">Card</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="EMI">EMI</option>
-                    <option value="Other MFS">Other MFS</option>
-                    {paymentMethodsList?.filter((pm: any) => !['cash', 'bkash', 'nagad', 'rocket', 'card', 'bank transfer', 'emi', 'other mfs'].includes((pm.name || '').toLowerCase())).map((pm: any) => (
-                      <option key={pm.id} value={pm.name}>{pm.name}</option>
+                    {activePaymentMethods.map((pm: string) => (
+                      <option key={pm} value={pm}>{pm}</option>
                     ))}
                   </select>
                 </div>
@@ -342,11 +350,10 @@ export default function DuesPage() {
                   </thead>
                   <tbody>
                     {paidSaleRecord.items?.map((item: any, index: number) => (
-                      <tr key={item.id} className="border-b border-gray-200 hover:bg-gray-50">
+                      <tr key={item.id || index} className="border-b border-gray-200 hover:bg-gray-50">
                         <td className="py-3 px-4 text-gray-700 text-center">{index + 1}</td>
                         <td className="py-3 px-4 font-medium text-gray-800">
-                          {item.customName || item.product?.name}
-
+                          {item.customName || item.name || item.product?.name || 'Product'}
                         </td>
                         <td className="py-3 px-4 text-gray-700 text-center">{item.quantity}</td>
                         <td className="py-3 px-4 text-gray-700 text-right">৳ {Number(item.unitPrice || 0).toFixed(2)}</td>
@@ -392,10 +399,22 @@ export default function DuesPage() {
                         <span className="text-red-500">- ৳ {Number(paidSaleRecord.discount || 0).toFixed(2)}</span>
                       </div>
                     )}
+                    {Number(paidSaleRecord.loyaltyDiscount || 0) > 0 && (
+                      <div className="flex justify-between py-2 px-2 border-b border-white">
+                        <span>Loyalty Redeem ({paidSaleRecord.loyaltyPointsUsed || 0} pts)</span>
+                        <span className="text-red-500">- ৳ {Number(paidSaleRecord.loyaltyDiscount || 0).toFixed(2)}</span>
+                      </div>
+                    )}
                     {paidSaleRecord.vat > 0 && (
                       <div className="flex justify-between py-2 px-2 border-b border-white">
-                        <span>VAT</span>
+                        <span>VAT {paidSaleRecord.vatPercent > 0 ? `(${paidSaleRecord.vatPercent}%)` : ''}</span>
                         <span>+ ৳ {Number(paidSaleRecord.vat || 0).toFixed(2)}</span>
+                      </div>
+                    )}
+                    {Number(paidSaleRecord.deliveryCharge || 0) > 0 && (
+                      <div className="flex justify-between py-2 px-2 border-b border-white">
+                        <span>Delivery Charge</span>
+                        <span>+ ৳ {Number(paidSaleRecord.deliveryCharge || 0).toFixed(2)}</span>
                       </div>
                     )}
                     <div className="flex justify-between py-2 px-2 text-primary font-bold border-b border-gray-300 text-lg mt-2">
@@ -419,8 +438,8 @@ export default function DuesPage() {
                         <span className="font-bold uppercase text-primary">{paidSaleRecord.lastPaymentMethod || currentPaymentRecord?.paymentMethod || "Cash"}</span>
                       </div>
                       <div className="flex justify-between text-sm mb-2 text-gray-700">
-                        <span>Date & Time:</span>
-                        <span>{new Date().toLocaleString()}</span>
+                        <span>Date &amp; Time:</span>
+                        <span>{formatDateTimeBD(paidSaleRecord.lastPaymentDate || new Date())}</span>
                       </div>
                       <div className="flex justify-between border-t border-green-200 pt-2 text-green-700">
                         <span className="font-bold">Amount Paid Today</span>

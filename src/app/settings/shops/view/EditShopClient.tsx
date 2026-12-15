@@ -72,7 +72,7 @@ export default function EditShopPage() {
       setNewCategoryInput('');
       toast.success('Category added to Firestore successfully!');
     } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to add category');
+      toast.error(err?.message || err?.data?.message || 'Failed to add category');
     }
   };
 
@@ -87,7 +87,7 @@ export default function EditShopPage() {
       setEditingCatId(null);
       refetch();
     } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to update category');
+      toast.error(err?.message || err?.data?.message || 'Failed to update category');
     }
   };
 
@@ -99,7 +99,7 @@ export default function EditShopPage() {
       refetch();
       toast.success(`Category "${categoryToDelete.name}" deleted successfully`);
     } catch (err: any) {
-      toast.error(err?.data?.message || 'Failed to delete category');
+      toast.error(err?.message || err?.data?.message || 'Failed to delete category');
     } finally {
       setIsDeleting(false);
       setCategoryToDelete(null);
@@ -128,7 +128,7 @@ export default function EditShopPage() {
       router.push('/settings');
     } catch (err: any) {
       console.error('Failed to update shop:', err);
-      toast.error(err?.data?.message || 'Failed to update shop');
+      toast.error(err?.message || err?.data?.message || 'Failed to update shop');
     }
   };
 

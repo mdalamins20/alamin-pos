@@ -11,12 +11,17 @@ export interface CartItem {
   maxPrice: number;
   quantity: number;
   stock: number;
+  shopId?: string;
 }
 
 interface POSState {
   cart: CartItem[];
   discount: number;
-  vat: number;
+  vat: number; // VAT percentage (0..100)
+  deliveryCharge: number;
+  loyaltyPointsToRedeem: number;
+  selectedShops: string[];
+  activeSellingShopId: string;
   holdSales: { id: string; cart: CartItem[] }[];
 }
 
@@ -24,6 +29,10 @@ const initialState: POSState = {
   cart: [],
   discount: 0,
   vat: 0,
+  deliveryCharge: 0,
+  loyaltyPointsToRedeem: 0,
+  selectedShops: [],
+  activeSellingShopId: '',
   holdSales: [],
 };
 
@@ -77,12 +86,26 @@ const posSlice = createSlice({
       state.cart = [];
       state.discount = 0;
       state.vat = 0;
+      state.deliveryCharge = 0;
+      state.loyaltyPointsToRedeem = 0;
     },
     setDiscount(state, action: PayloadAction<number>) {
       state.discount = Math.max(0, Number(action.payload) || 0);
     },
     setVat(state, action: PayloadAction<number>) {
-      state.vat = Math.max(0, Number(action.payload) || 0);
+      state.vat = Math.min(100, Math.max(0, Number(action.payload) || 0));
+    },
+    setDeliveryCharge(state, action: PayloadAction<number>) {
+      state.deliveryCharge = Math.max(0, Number(action.payload) || 0);
+    },
+    setLoyaltyPointsToRedeem(state, action: PayloadAction<number>) {
+      state.loyaltyPointsToRedeem = Math.max(0, Math.floor(Number(action.payload) || 0));
+    },
+    setSelectedShops(state, action: PayloadAction<string[]>) {
+      state.selectedShops = action.payload.map(String);
+    },
+    setActiveSellingShopId(state, action: PayloadAction<string>) {
+      state.activeSellingShopId = action.payload ? String(action.payload) : '';
     },
     holdSale(state) {
       if (state.cart.length > 0) {
@@ -108,6 +131,10 @@ export const {
   clearCart,
   setDiscount,
   setVat,
+  setDeliveryCharge,
+  setLoyaltyPointsToRedeem,
+  setSelectedShops,
+  setActiveSellingShopId,
   holdSale,
   restoreHoldSale,
 } = posSlice.actions;
