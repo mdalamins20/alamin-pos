@@ -115,22 +115,36 @@ service cloud.firestore {
       return !('isOwner' in data) || data.isOwner != true;
     }
 
-    function companyExists(companyId) {
+    function callerUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function companyDoc(companyId) {
+      return get(/databases/$(database)/documents/companies/$(companyId));
+    }
+
+    function isValidCompanyIdStr(companyId) {
       return companyId is string &&
              companyId.size() > 0 &&
-             companyId.size() <= 128 &&
+             companyId.size() <= 128;
+    }
+
+    function companyExists(companyId) {
+      return isValidCompanyIdStr(companyId) &&
              exists(/databases/$(database)/documents/companies/$(companyId));
     }
 
     function companyDocOwnedByCaller(companyId) {
-      let compData = get(/databases/$(database)/documents/companies/$(companyId)).data;
-      return 'ownerId' in compData && compData.ownerId == request.auth.uid;
+      let c = companyDoc(companyId);
+      return c != null &&
+             'ownerId' in c.data &&
+             c.data.ownerId == request.auth.uid;
     }
 
-    // Verified Company Owner: checks canonical companies/{companyId}.ownerId
+    // Verified Company Owner: checks canonical companies/{companyId}.ownerId in 1 single get()
     function isCompanyOwner(companyId) {
       return isAuthenticated() &&
-             companyExists(companyId) &&
+             isValidCompanyIdStr(companyId) &&
              companyDocOwnedByCaller(companyId);
     }
 
@@ -138,79 +152,89 @@ service cloud.firestore {
       return !('status' in userData) || userData.status != 'disabled';
     }
 
-    function userDocMatchesCompany(companyId) {
-      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      return isBoundUser(userData) &&
-             userData.companyId == companyId &&
-             isActiveUserData(userData);
+    // Fast 1-get() check for active member (Owner OR Staff) via canonical users/{uid}
+    function callerMatchesCompany(companyId) {
+      let u = callerUserDoc();
+      return u != null &&
+             isBoundUser(u.data) &&
+             u.data.companyId == companyId &&
+             isActiveUserData(u.data);
     }
 
-    // Verified Company Staff: checks canonical users/{uid}.companyId, active status, AND parent company existence
+    // Verified Company Staff: checks canonical users/{uid}.companyId and active status in 1 single get()
     function isCompanyStaffMember(companyId) {
       return isAuthenticated() &&
-             companyExists(companyId) &&
-             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-             userDocMatchesCompany(companyId);
+             isValidCompanyIdStr(companyId) &&
+             callerMatchesCompany(companyId);
     }
 
-    // True if caller is either the owner or an active member of `companyId`
+    // True if caller is an active member (Owner or Staff) of `companyId`
+    // Checks users/{uid} first (1 single get(), cached across transactions), falling back to companies/{companyId}.ownerId
     function isCompanyMember(companyId) {
-      return isCompanyOwner(companyId) || isCompanyStaffMember(companyId);
+      return isAuthenticated() &&
+             isValidCompanyIdStr(companyId) &&
+             (callerMatchesCompany(companyId) || companyDocOwnedByCaller(companyId));
     }
 
-    function userDocHasRole(companyId, roleId) {
-      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      return isBoundUser(userData) &&
-             userData.companyId == companyId &&
-             isActiveUserData(userData) &&
-             'roleId' in userData &&
-             userData.roleId == roleId;
+    function callerIsCompanyAdmin(companyId) {
+      let u = callerUserDoc();
+      return u != null &&
+             isBoundUser(u.data) &&
+             u.data.companyId == companyId &&
+             isActiveUserData(u.data) &&
+             (('isOwner' in u.data && u.data.isOwner == true) ||
+              ('roleId' in u.data && u.data.roleId == 1));
     }
 
-    function userDocIsCompanyAdmin(companyId) {
-      return userDocHasRole(companyId, 1);
-    }
-
-    // Verified Company Admin: canonical owner OR active company member assigned roleId == 1 (Admin) by the owner
+    // Verified Company Admin: 1 single get() for bound Owner/Admin, fallback to canonical company ownerId
     function isCompanyAdmin(companyId) {
-      return isCompanyOwner(companyId) ||
-             (isAuthenticated() &&
-              companyExists(companyId) &&
-              exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-              userDocIsCompanyAdmin(companyId));
+      return isAuthenticated() &&
+             isValidCompanyIdStr(companyId) &&
+             (callerIsCompanyAdmin(companyId) || companyDocOwnedByCaller(companyId));
     }
 
-    // Verified Company Manager or Admin: canonical owner OR active member assigned roleId == 1 (Admin) or 2 (Manager)
+    function callerIsCompanyManagerOrAdmin(companyId) {
+      let u = callerUserDoc();
+      return u != null &&
+             isBoundUser(u.data) &&
+             u.data.companyId == companyId &&
+             isActiveUserData(u.data) &&
+             (('isOwner' in u.data && u.data.isOwner == true) ||
+              ('roleId' in u.data && (u.data.roleId == 1 || u.data.roleId == 2)));
+    }
+
+    // Verified Company Manager or Admin: 1 single get() for bound Owner/Admin/Manager, fallback to canonical company ownerId
     function isCompanyManagerOrAdmin(companyId) {
-      return isCompanyAdmin(companyId) ||
-             (isCompanyStaffMember(companyId) && userDocHasRole(companyId, 2));
+      return isAuthenticated() &&
+             isValidCompanyIdStr(companyId) &&
+             (callerIsCompanyManagerOrAdmin(companyId) || companyDocOwnedByCaller(companyId));
     }
 
     function staffRoleMatchesUserDoc(data) {
-      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      return 'roleId' in userData &&
+      let u = callerUserDoc();
+      return u != null &&
+             'roleId' in u.data &&
              'roleId' in data &&
-             data.roleId == userData.roleId;
+             data.roleId == u.data.roleId;
     }
 
-    // Separate helper so `get()` is only evaluated after `exists()` short-circuits
     function inviteMatchesUserData(data) {
-      let inv = get(/databases/$(database)/documents/staffInvites/$(authEmailLower())).data;
-      return 'companyId' in inv &&
-             'roleId' in inv &&
+      let inv = get(/databases/$(database)/documents/staffInvites/$(authEmailLower()));
+      return inv != null &&
+             'companyId' in inv.data &&
+             'roleId' in inv.data &&
              'roleId' in data &&
-             inv.companyId == data.companyId &&
-             inv.roleId == data.roleId &&
-             (!('permissions' in inv) ||
-              !(inv.permissions is map) ||
-              ('permissions' in data && data.permissions == inv.permissions));
+             inv.data.companyId == data.companyId &&
+             inv.data.roleId == data.roleId &&
+             (!('permissions' in inv.data) ||
+              !(inv.data.permissions is map) ||
+              ('permissions' in data && data.permissions == inv.data.permissions));
     }
 
     function hasValidStaffInvite(data) {
       return hasVerifiedAuthEmail() &&
              isBoundUser(data) &&
              companyExists(data.companyId) &&
-             exists(/databases/$(database)/documents/staffInvites/$(authEmailLower())) &&
              inviteMatchesUserData(data);
     }
 
@@ -921,7 +945,7 @@ service cloud.firestore {
                          ('seq' in request.resource.data &&
                           request.resource.data.seq is int &&
                           request.resource.data.seq >= 1) &&
-                         isValidOptStr(request.resource.data, 'prefix', 20) &&
+                         isValidOptStr(request.resource.data, 'prefix', 50) &&
                          isValidOptDateValue(request.resource.data, 'createdAt') &&
                          isValidOptDateValue(request.resource.data, 'updatedAt');
         allow update: if isCompanyMember(companyId) &&
@@ -931,7 +955,7 @@ service cloud.firestore {
                          ('seq' in request.resource.data &&
                           request.resource.data.seq is int &&
                           request.resource.data.seq >= 1) &&
-                         isValidOptStr(request.resource.data, 'prefix', 20) &&
+                         isValidOptStr(request.resource.data, 'prefix', 50) &&
                          isValidOptDateValue(request.resource.data, 'updatedAt');
         allow delete: if isCompanyAdmin(companyId);
       }
