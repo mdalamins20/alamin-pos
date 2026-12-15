@@ -290,12 +290,12 @@ service cloud.firestore {
              (data[field] is map && data[field].size() <= maxKeys);
     }
 
-    // Allows empty string, http(s) URL, relative asset path, or compressed base64 data URI (<= 750KB)
+    // Allows empty string, http(s) URL, relative asset path, or compressed base64 data URI (<= 1MB)
     function isValidOptImage(data, field) {
       return !(field in data) ||
              data[field] == null ||
              (data[field] is string &&
-              data[field].size() <= 750000 &&
+              data[field].size() <= 1000000 &&
               (data[field] == '' ||
                data[field].matches('^https?://.*') ||
                data[field].matches('^data:image/.*') ||
@@ -447,13 +447,13 @@ service cloud.firestore {
              isValidOptNum(data, 'minPrice', 0, 1000000000000) &&
              isValidOptNum(data, 'maxPrice', 0, 1000000000000) &&
              isValidOptNum(data, 'stock', 0, 1000000000) &&
-             isValidOptStr(data, 'categoryId', 128) &&
+             isValidOptId(data, 'categoryId', 128) &&
              isValidOptStr(data, 'categoryName', 200) &&
              isValidOptMap(data, 'category', 20) &&
-             isValidOptStr(data, 'brandId', 128) &&
+             isValidOptId(data, 'brandId', 128) &&
              isValidOptStr(data, 'brandName', 200) &&
              isValidOptMap(data, 'brand', 20) &&
-             isValidOptStr(data, 'shopId', 128) &&
+             isValidOptId(data, 'shopId', 128) &&
              isValidOptStr(data, 'colorVariant', 100) &&
              isValidOptStr(data, 'sizeVariant', 100) &&
              isValidOptStr(data, 'fabricType', 100) &&
@@ -750,14 +750,21 @@ service cloud.firestore {
         allow read: if isCompanyMember(companyId);
         allow create: if isCompanyManagerOrAdmin(companyId) &&
                          isValidProduct(request.resource.data, companyId);
-        allow update: if tenantCompanyIdNotTampered(companyId) &&
-                         immutableIfPresent('createdAt') &&
-                         isValidProduct(request.resource.data, companyId) &&
+        allow update: if (
+                           // Path A: Stock-only adjustment by any active company member (e.g., POS sale / return)
+                           isCompanyMember(companyId) &&
+                           tenantCompanyIdNotTampered(companyId) &&
+                           request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['stock', 'updatedAt']) &&
+                           isValidOptNum(request.resource.data, 'stock', 0, 1000000000) &&
+                           isValidOptDateValue(request.resource.data, 'updatedAt')
+                         ) ||
                          (
-                           isCompanyManagerOrAdmin(companyId) ||
-                           (isCompanyMember(companyId) &&
-                            request.resource.data.diff(resource.data).affectedKeys()
-                              .hasOnly(['stock', 'updatedAt']))
+                           // Path B: Full product edit by Manager or Admin
+                           isCompanyManagerOrAdmin(companyId) &&
+                           tenantCompanyIdNotTampered(companyId) &&
+                           immutableIfPresent('createdAt') &&
+                           isValidProduct(request.resource.data, companyId)
                          );
         allow delete: if isCompanyAdmin(companyId);
       }
@@ -779,19 +786,27 @@ service cloud.firestore {
                          ('name' in request.resource.data &&
                           isNonEmptyStr(request.resource.data.name, 200)) &&
                          isValidCustomer(request.resource.data, companyId);
-        allow update: if tenantCompanyIdNotTampered(companyId) &&
-                         immutableIfPresent('createdAt') &&
-                         (!('name' in resource.data) ||
-                          resource.data.name == null ||
-                          resource.data.name == '' ||
-                          ('name' in request.resource.data &&
-                           isNonEmptyStr(request.resource.data.name, 200))) &&
-                         isValidCustomer(request.resource.data, companyId) &&
+        allow update: if (
+                           // Path A: Due / Loyalty-only update by any active company member (e.g., POS sale / pay due)
+                           isCompanyMember(companyId) &&
+                           tenantCompanyIdNotTampered(companyId) &&
+                           request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['totalDue', 'loyaltyPoints', 'updatedAt']) &&
+                           isValidOptNum(request.resource.data, 'totalDue', 0, 1000000000000) &&
+                           isValidOptNum(request.resource.data, 'loyaltyPoints', 0, 1000000000) &&
+                           isValidOptDateValue(request.resource.data, 'updatedAt')
+                         ) ||
                          (
-                           isCompanyManagerOrAdmin(companyId) ||
-                           (isCompanyMember(companyId) &&
-                            request.resource.data.diff(resource.data).affectedKeys()
-                              .hasOnly(['totalDue', 'loyaltyPoints', 'updatedAt']))
+                           // Path B: Full customer edit by Manager or Admin
+                           isCompanyManagerOrAdmin(companyId) &&
+                           tenantCompanyIdNotTampered(companyId) &&
+                           immutableIfPresent('createdAt') &&
+                           (!('name' in resource.data) ||
+                            resource.data.name == null ||
+                            resource.data.name == '' ||
+                            ('name' in request.resource.data &&
+                             isNonEmptyStr(request.resource.data.name, 200))) &&
+                           isValidCustomer(request.resource.data, companyId)
                          );
         allow delete: if isCompanyAdmin(companyId);
       }
@@ -802,25 +817,50 @@ service cloud.firestore {
                          ('invoiceNo' in request.resource.data &&
                           isNonEmptyStr(request.resource.data.invoiceNo, 100)) &&
                          isValidSale(request.resource.data, companyId);
-        allow update: if tenantCompanyIdNotTampered(companyId) &&
-                         immutableIfPresent('createdAt') &&
-                         (!('invoiceNo' in resource.data) ||
-                          resource.data.invoiceNo == null ||
-                          resource.data.invoiceNo == '' ||
-                          ('invoiceNo' in request.resource.data &&
-                           isNonEmptyStr(request.resource.data.invoiceNo, 100))) &&
-                         isValidSale(request.resource.data, companyId) &&
+        allow update: if (
+                           // Path A: Due payment update by any active company member (cannot touch RETURNED sales)
+                           isCompanyMember(companyId) &&
+                           tenantCompanyIdNotTampered(companyId) &&
+                           request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['paid', 'due', 'status', 'payments',
+                                       'lastPaymentAmount', 'lastPaymentMethod',
+                                       'lastPaymentDate', 'updatedAt']) &&
+                           (!('status' in resource.data) ||
+                            resource.data.status != 'RETURNED') &&
+                           (!('status' in request.resource.data) ||
+                            request.resource.data.status != 'RETURNED') &&
+                           isValidOptNum(request.resource.data, 'paid', 0, 1000000000000) &&
+                           isValidOptNum(request.resource.data, 'due', 0, 1000000000000) &&
+                           isValidOptNum(request.resource.data, 'lastPaymentAmount', 0, 1000000000000) &&
+                           isValidOptStr(request.resource.data, 'lastPaymentMethod', 100) &&
+                           isValidOptDateValue(request.resource.data, 'lastPaymentDate') &&
+                           isValidOptList(request.resource.data, 'payments', 500) &&
+                           isValidOptStr(request.resource.data, 'status', 50) &&
+                           isValidOptDateValue(request.resource.data, 'updatedAt')
+                         ) ||
                          (
-                           isCompanyManagerOrAdmin(companyId) ||
-                           (isCompanyMember(companyId) &&
-                            request.resource.data.diff(resource.data).affectedKeys()
-                              .hasOnly(['paid', 'due', 'status', 'payments',
-                                        'lastPaymentAmount', 'lastPaymentMethod',
-                                        'lastPaymentDate', 'updatedAt']) &&
-                            (!('status' in request.resource.data) ||
-                             request.resource.data.status != 'RETURNED') &&
-                            (!('status' in resource.data) ||
-                             resource.data.status != 'RETURNED'))
+                           // Path B: Sale return by Manager or Admin
+                           isCompanyManagerOrAdmin(companyId) &&
+                           tenantCompanyIdNotTampered(companyId) &&
+                           request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['status', 'due', 'note', 'returnedAt', 'updatedAt']) &&
+                           isValidOptStr(request.resource.data, 'status', 50) &&
+                           isValidOptNum(request.resource.data, 'due', 0, 1000000000000) &&
+                           isValidOptStr(request.resource.data, 'note', 2000) &&
+                           isValidOptDateValue(request.resource.data, 'returnedAt') &&
+                           isValidOptDateValue(request.resource.data, 'updatedAt')
+                         ) ||
+                         (
+                           // Path C: Full sale edit by Manager or Admin
+                           isCompanyManagerOrAdmin(companyId) &&
+                           tenantCompanyIdNotTampered(companyId) &&
+                           immutableIfPresent('createdAt') &&
+                           (!('invoiceNo' in resource.data) ||
+                            resource.data.invoiceNo == null ||
+                            resource.data.invoiceNo == '' ||
+                            ('invoiceNo' in request.resource.data &&
+                             isNonEmptyStr(request.resource.data.invoiceNo, 100))) &&
+                           isValidSale(request.resource.data, companyId)
                          );
         allow delete: if isCompanyAdmin(companyId);
       }
@@ -851,24 +891,48 @@ service cloud.firestore {
         allow read: if isCompanyMember(companyId);
         allow create: if isCompanyMember(companyId) &&
                          isValidPurchase(request.resource.data, companyId);
-        allow update: if isCompanyManagerOrAdmin(companyId) &&
-                         tenantCompanyIdNotTampered(companyId) &&
-                         immutableIfPresent('createdAt') &&
-                         isValidPurchase(request.resource.data, companyId);
+        allow update: if (
+                           // Path A: Supplier due payment by Manager or Admin
+                           isCompanyManagerOrAdmin(companyId) &&
+                           tenantCompanyIdNotTampered(companyId) &&
+                           request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['paid', 'due', 'payments', 'updatedAt']) &&
+                           isValidOptNum(request.resource.data, 'paid', 0, 1000000000000) &&
+                           isValidOptNum(request.resource.data, 'due', 0, 1000000000000) &&
+                           isValidOptList(request.resource.data, 'payments', 500) &&
+                           isValidOptDateValue(request.resource.data, 'updatedAt')
+                         ) ||
+                         (
+                           // Path B: Full purchase edit by Manager or Admin
+                           isCompanyManagerOrAdmin(companyId) &&
+                           tenantCompanyIdNotTampered(companyId) &&
+                           immutableIfPresent('createdAt') &&
+                           isValidPurchase(request.resource.data, companyId)
+                         );
         allow delete: if isCompanyAdmin(companyId);
       }
 
       // Atomic Invoice & Sequence Counters
       match /counters/{counterId} {
         allow read: if isCompanyMember(companyId);
-        allow create, update: if isCompanyMember(companyId) &&
-                                 hasOnlyAllowedKeys(request.resource.data, ['seq', 'prefix', 'companyId', 'updatedAt']) &&
-                                 hasValidTenantCompanyId(request.resource.data, companyId) &&
-                                 ('seq' in request.resource.data &&
-                                  request.resource.data.seq is int &&
-                                  request.resource.data.seq >= 1) &&
-                                 isValidOptStr(request.resource.data, 'prefix', 20) &&
-                                 isValidOptDateValue(request.resource.data, 'updatedAt');
+        allow create: if isCompanyMember(companyId) &&
+                         hasOnlyAllowedKeys(request.resource.data, ['seq', 'prefix', 'companyId', 'createdAt', 'updatedAt']) &&
+                         hasValidTenantCompanyId(request.resource.data, companyId) &&
+                         ('seq' in request.resource.data &&
+                          request.resource.data.seq is int &&
+                          request.resource.data.seq >= 1) &&
+                         isValidOptStr(request.resource.data, 'prefix', 20) &&
+                         isValidOptDateValue(request.resource.data, 'createdAt') &&
+                         isValidOptDateValue(request.resource.data, 'updatedAt');
+        allow update: if isCompanyMember(companyId) &&
+                         tenantCompanyIdNotTampered(companyId) &&
+                         request.resource.data.diff(resource.data).affectedKeys()
+                           .hasOnly(['seq', 'prefix', 'companyId', 'updatedAt']) &&
+                         ('seq' in request.resource.data &&
+                          request.resource.data.seq is int &&
+                          request.resource.data.seq >= 1) &&
+                         isValidOptStr(request.resource.data, 'prefix', 20) &&
+                         isValidOptDateValue(request.resource.data, 'updatedAt');
         allow delete: if isCompanyAdmin(companyId);
       }
 
