@@ -12,10 +12,13 @@ import {
   runTransaction,
   writeBatch,
   serverTimestamp,
+  Timestamp,
+  increment,
   CollectionReference,
   DocumentReference,
 } from 'firebase/firestore';
 import { db } from './config';
+import { aggregateFinancialWindow } from '../accounting';
 import {
   waitForAuthUser,
   resolveActiveCompanyId,
@@ -109,7 +112,9 @@ export const serializeDoc = <T = any>(d: any): T => {
       } else if (val.seconds !== undefined && val.nanoseconds !== undefined) {
         result[key] = new Date(val.seconds * 1000).toISOString();
       } else if (Array.isArray(val)) {
-        result[key] = val.map((item) => (typeof item === 'object' ? serializeDoc(item) : item));
+        result[key] = val.map((item) => (item && typeof item === 'object' ? serializeDoc(item) : item));
+      } else if (val.constructor === Object) {
+        result[key] = serializeDoc(val);
       }
     }
   }
@@ -277,6 +282,37 @@ export const firestoreUpdateProduct = async (id: string, patch: Partial<Product>
   invalidateCompanyCache(companyId, ['products']);
   const updatedDoc = await getDoc(productRef);
   return serializeDoc<Product>(updatedDoc);
+};
+
+export const firestoreAdjustProductStock = async (
+  id: string,
+  delta: number,
+  reason = 'Manual Stock Adjustment'
+): Promise<Product> => {
+  const companyId = await requireActiveCompanyId();
+  const numericDelta = Number(delta);
+  if (!Number.isFinite(numericDelta) || numericDelta === 0) {
+    throw new Error('Stock adjustment must be a non-zero number.');
+  }
+  const productRef = companyDoc(companyId, 'products', id);
+  await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(productRef);
+    if (!snap.exists()) {
+      throw new Error('Product not found.');
+    }
+    const currentStock = Number(snap.data().stock) || 0;
+    const nextStock = currentStock + numericDelta;
+    if (nextStock < 0) {
+      throw new Error(`Cannot reduce stock below 0 (current stock: ${currentStock}).`);
+    }
+    transaction.update(productRef, {
+      stock: nextStock,
+      updatedAt: serverTimestamp(),
+    });
+  });
+  invalidateCompanyCache(companyId, ['products']);
+  const updatedDoc = await getDoc(productRef);
+  return serializeDoc<Product>({ ...updatedDoc.data(), id: updatedDoc.id, lastAdjustmentReason: reason });
 };
 
 export const firestoreDeleteProduct = async (id: string): Promise<boolean> => {
@@ -461,6 +497,13 @@ export const firestoreUpdateCategory = async (id: string, patch: Partial<Categor
 
 export const firestoreDeleteCategory = async (id: string): Promise<boolean> => {
   const companyId = await requireActiveCompanyId();
+  const products = await firestoreGetProducts();
+  const linkedProducts = products.filter((p) => String(p.categoryId || '') === String(id));
+  if (linkedProducts.length > 0) {
+    throw new Error(
+      `Cannot delete this category because ${linkedProducts.length} product(s) still belong to it. Reassign or remove those products first.`
+    );
+  }
   await deleteDoc(companyDoc(companyId, 'categories', id));
   invalidateCompanyCache(companyId, ['categories']);
   return true;
@@ -561,6 +604,19 @@ export const firestoreUpdateShop = async (id: string, patch: Partial<Shop>): Pro
 
 export const firestoreDeleteShop = async (id: string): Promise<boolean> => {
   const companyId = await requireActiveCompanyId();
+  const [products, sales] = await Promise.all([firestoreGetProducts(), firestoreGetSales()]);
+  const linkedProducts = products.filter((p) => String(p.shopId || '') === String(id));
+  if (linkedProducts.length > 0) {
+    throw new Error(
+      `Cannot delete this showroom because ${linkedProducts.length} product(s) are assigned to it.`
+    );
+  }
+  const linkedSales = sales.filter((s) => String(s.shopId || '') === String(id));
+  if (linkedSales.length > 0) {
+    throw new Error(
+      `Cannot delete this showroom because ${linkedSales.length} historical sale(s) belong to it.`
+    );
+  }
   await deleteDoc(companyDoc(companyId, 'shops', id));
   invalidateCompanyCache(companyId, ['shops']);
   return true;
@@ -738,6 +794,21 @@ export const firestoreDeleteUser = async (id: string): Promise<boolean> => {
   }
 
   await deleteDoc(staffRef);
+
+  // Immediately revoke access on the global users/{uid} document (C1)
+  try {
+    const globalUserRef = doc(db, 'users', id);
+    const globalSnap = await getDoc(globalUserRef);
+    if (globalSnap.exists() && globalSnap.data().companyId === companyId) {
+      await updateDoc(globalUserRef, {
+        status: 'disabled',
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (e) {
+    console.warn('Global user status disable skipped (unclaimed staff doc):', e);
+  }
+
   invalidateCompanyCache(companyId, ['staff']);
   return true;
 };
@@ -973,70 +1044,31 @@ export const firestoreDeleteExpense = async (id: string): Promise<boolean> => {
 export const firestoreCreateSale = async (saleData: any): Promise<Sale> => {
   const companyId = await requireActiveCompanyId();
 
-  // Generate clean sequential invoice numbers (e.g., INV-00001, INV-00002, ...)
-  let prefix = 'INV';
-  let nextSeq = 1;
-  try {
-    const [settings, existingSales] = await Promise.all([
-      firestoreGetSettings(),
-      firestoreGetSales(),
-    ]);
-    if (settings?.invoicePrefix && String(settings.invoicePrefix).trim()) {
-      prefix = String(settings.invoicePrefix).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-    }
-    const existingSet = new Set(existingSales.map((s) => String(s.invoiceNo || '').toUpperCase()));
-    const seqRegex = new RegExp(`^${prefix}-(\\d{1,5})$`, 'i');
-    let maxSeq = 0;
-    for (const s of existingSales) {
-      const m = String(s.invoiceNo || '').match(seqRegex);
-      if (m) {
-        const n = parseInt(m[1], 10);
-        if (!isNaN(n) && n > maxSeq) maxSeq = n;
-      }
-    }
-    nextSeq = maxSeq + 1;
-    while (existingSet.has(`${prefix}-${String(nextSeq).padStart(5, '0')}`)) {
-      nextSeq += 1;
-    }
-  } catch {
-    nextSeq = Math.floor(Date.now() % 90000) + 1;
+  const rawItems = Array.isArray(saleData.items) ? saleData.items : [];
+  if (rawItems.length === 0) {
+    throw new Error('Cannot complete checkout with an empty cart.');
   }
 
-  const invoiceNo = `${prefix}-${String(nextSeq).padStart(5, '0')}`;
+  let prefix = 'INV';
+  try {
+    const settings = await firestoreGetSettings();
+    if (settings?.invoicePrefix && String(settings.invoicePrefix).trim()) {
+      prefix = String(settings.invoicePrefix).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '') || 'INV';
+    }
+  } catch {}
+
   const saleRef = doc(companyCol(companyId, 'sales'));
   const saleId = saleRef.id;
 
-  const totalAmount = Number(saleData.totalAmount) || 0;
-  const discount = Math.max(0, Number(saleData.discount) || 0);
-  const loyaltyPointsUsed = Math.max(0, Math.floor(Number(saleData.loyaltyPointsUsed) || 0));
-  const loyaltyDiscount = Math.max(0, Number(saleData.loyaltyDiscount ?? loyaltyPointsUsed) || 0);
-  const taxableAmount = Math.max(0, totalAmount - discount - loyaltyDiscount);
-  const vatPercent = Math.min(100, Math.max(0, Number(saleData.vatPercent) || 0));
-  const vat =
-    saleData.vat !== undefined
-      ? Math.max(0, Number(saleData.vat) || 0)
-      : Math.round(taxableAmount * (vatPercent / 100) * 100) / 100;
-  const deliveryCharge = Math.max(0, Number(saleData.deliveryCharge) || 0);
-  const netTotal =
-    saleData.netTotal !== undefined
-      ? Math.max(0, Number(saleData.netTotal) || 0)
-      : Math.max(0, Math.round((taxableAmount + vat + deliveryCharge) * 100) / 100);
-  const paid = Math.max(0, Number(saleData.paid) || 0);
-  const due =
-    saleData.due !== undefined
-      ? Math.max(0, Number(saleData.due) || 0)
-      : Math.max(0, Math.round((netTotal - paid) * 100) / 100);
-
-  const rawItems = Array.isArray(saleData.items) ? saleData.items : [];
   const items = rawItems.map((item: any) => {
     const isCustom =
       !item.productId ||
       String(item.productId).startsWith('custom-') ||
       String(item.id || '').startsWith('custom-');
     const prodId = isCustom ? null : String(item.productId || item.id || '');
-    const quantity = Number(item.quantity) || 1;
-    const unitPrice = Number(item.unitPrice ?? item.price) || 0;
-    const total = Number(item.total) || quantity * unitPrice;
+    const quantity = Math.max(1, Number(item.quantity) || 1);
+    const unitPrice = Math.max(0, Number(item.unitPrice ?? item.price) || 0);
+    const total = Math.round(quantity * unitPrice * 100) / 100;
     const name = String(item.name || item.customName || 'Product');
 
     return {
@@ -1045,16 +1077,49 @@ export const firestoreCreateSale = async (saleData: any): Promise<Sale> => {
       customName: item.customName ? String(item.customName) : null,
       quantity,
       unitPrice,
+      purchasePrice: Number(item.purchasePrice) || 0,
       total,
     };
   });
+
+  const computedSubTotal = items.reduce((sum: number, i: any) => sum + i.total, 0);
+  const totalAmount = Number(saleData.totalAmount) > 0 ? Number(saleData.totalAmount) : computedSubTotal;
+  const discount = Math.min(totalAmount, Math.max(0, Number(saleData.discount) || 0));
+  const loyaltyPointsUsed = saleData.customerId ? Math.max(0, Math.floor(Number(saleData.loyaltyPointsUsed) || 0)) : 0;
+  const loyaltyDiscount = Math.min(
+    Math.max(0, totalAmount - discount),
+    Math.max(0, Number(saleData.loyaltyDiscount ?? loyaltyPointsUsed) || 0)
+  );
+  const taxableAmount = Math.max(0, totalAmount - discount - loyaltyDiscount);
+  const vatPercent = Math.min(100, Math.max(0, Number(saleData.vatPercent) || 0));
+  const vat =
+    saleData.vat !== undefined
+      ? Math.max(0, Number(saleData.vat) || 0)
+      : Math.round(taxableAmount * (vatPercent / 100) * 100) / 100;
+  const deliveryCharge = Math.max(0, Number(saleData.deliveryCharge) || 0);
+  const netTotal = Math.max(0, Math.round((taxableAmount + vat + deliveryCharge) * 100) / 100);
+
+  // H5: Distinguish tendered cash from actual paid amount (never overstate cash collected)
+  const tendered = Math.max(0, Number(saleData.tendered ?? saleData.paid) || 0);
+  const paid = Math.round(Math.min(tendered, netTotal) * 100) / 100;
+  const change = Math.round(Math.max(0, tendered - netTotal) * 100) / 100;
+  const due = Math.max(0, Math.round((netTotal - paid) * 100) / 100);
+
+  // H6: Enforce customer selection on credit/due sales
+  const customerId = saleData.customerId ? String(saleData.customerId) : null;
+  if (due > 0 && !customerId) {
+    throw new Error('Customer is required for due/credit sales. Please select a customer or collect the full amount.');
+  }
+
+  const pointsEarned = customerId ? Math.floor(paid / 100) : 0;
+  const pointsRedeemed = customerId ? loyaltyPointsUsed : 0;
 
   const finalSale: any = {
     ...cleanFirestoreData(saleData),
     id: saleId,
     companyId,
-    invoiceNo,
-    customerId: saleData.customerId ? String(saleData.customerId) : null,
+    invoiceNo: `${prefix}-PENDING`,
+    customerId,
     shopId: saleData.shopId ? String(saleData.shopId) : null,
     sellerId: saleData.sellerId ? String(saleData.sellerId) : null,
     sellerName: saleData.sellerName || 'Staff',
@@ -1063,135 +1128,200 @@ export const firestoreCreateSale = async (saleData: any): Promise<Sale> => {
     vatPercent,
     vat,
     deliveryCharge,
-    loyaltyPointsUsed,
+    loyaltyPointsUsed: pointsRedeemed,
     loyaltyDiscount,
+    pointsEarned,
+    pointsRedeemed,
     netTotal,
+    tendered,
     paid,
+    change,
     due,
     paymentMethod: saleData.paymentMethod || 'CASH',
-    status: saleData.status || (due > 0 ? 'DUE' : 'COMPLETED'),
+    status: due > 0 ? 'DUE' : 'COMPLETED',
     items,
     createdAt: new Date().toISOString(),
   };
 
-  // Resolve Shop info inside THIS company
+  // Resolve Shop metadata without embedding large base64 logos into every sale doc (H9)
   let shopToAttach: any = null;
-  if (finalSale.shopId) {
-    try {
-      const shopSnap = await getDoc(companyDoc(companyId, 'shops', String(finalSale.shopId)));
-      if (shopSnap.exists()) {
-        const sd = shopSnap.data();
-        shopToAttach = {
-          id: shopSnap.id,
-          name: sd.name || 'Showroom',
-          address: sd.address || '',
-          phone: sd.phone || '',
-          phone2: sd.phone2 || '',
-          email: sd.email || '',
-          logo: sd.logo || '',
-        };
-      }
-    } catch (e) {
-      console.warn('Error fetching shop for sale:', e);
+  try {
+    const shopsList = await firestoreGetShops();
+    const matchedShop =
+      (finalSale.shopId && shopsList.find((s) => String(s.id) === String(finalSale.shopId))) ||
+      shopsList[0];
+    if (matchedShop) {
+      shopToAttach = {
+        id: matchedShop.id,
+        name: matchedShop.name || 'Showroom',
+        address: matchedShop.address || '',
+        phone: matchedShop.phone || '',
+        phone2: matchedShop.phone2 || '',
+        email: matchedShop.email || '',
+        logo: '',
+      };
+      finalSale.shopId = matchedShop.id;
     }
+  } catch (e) {
+    console.warn('Error fetching shop for sale:', e);
   }
-
-  if (!shopToAttach) {
-    try {
-      const shopsSnap = await getDocs(companyCol(companyId, 'shops'));
-      if (!shopsSnap.empty) {
-        const primaryDoc = shopsSnap.docs[0];
-        const sd = primaryDoc.data();
-        shopToAttach = {
-          id: primaryDoc.id,
-          name: sd.name || 'Showroom',
-          address: sd.address || '',
-          phone: sd.phone || '',
-          phone2: sd.phone2 || '',
-          email: sd.email || '',
-          logo: sd.logo || '',
-        };
-        finalSale.shopId = primaryDoc.id;
-      }
-    } catch (e) {
-      console.warn('Error fetching fallback shop:', e);
-    }
-  }
-
   finalSale.shop = shopToAttach;
 
-  try {
-    await runTransaction(db, async (transaction) => {
-      // Step 1: Execute ALL READS FIRST
-      const productUpdates: { ref: DocumentReference; newStock: number }[] = [];
-      for (const item of items) {
-        if (item.productId) {
-          const productRef = companyDoc(companyId, 'products', String(item.productId));
-          const productSnap = await transaction.get(productRef);
-          if (productSnap.exists()) {
-            const currentStock = Number(productSnap.data().stock) || 0;
-            productUpdates.push({
-              ref: productRef,
-              newStock: Math.max(0, currentStock - (Number(item.quantity) || 1)),
-            });
-          }
-        }
-      }
-
-      let customerUpdate: { ref: DocumentReference; newDue: number; newPoints: number } | null = null;
-      if (finalSale.customerId) {
-        const custRef = companyDoc(companyId, 'customers', String(finalSale.customerId));
-        const custSnap = await transaction.get(custRef);
-        if (custSnap.exists()) {
-          const custData = custSnap.data();
-          finalSale.customer = {
-            id: custSnap.id,
-            name: custData.name || 'Customer',
-            phone: custData.phone || '',
-            address: custData.address || '',
-          };
-          if (finalSale.due > 0 || finalSale.paid > 0 || loyaltyPointsUsed > 0) {
-            const currentDue = Number(custData.totalDue) || 0;
-            const currentPoints = Number(custData.loyaltyPoints) || 0;
-            const remainingAfterRedeem = Math.max(0, currentPoints - loyaltyPointsUsed);
-            customerUpdate = {
-              ref: custRef,
-              newDue: Math.round((currentDue + finalSale.due) * 100) / 100,
-              newPoints: remainingAfterRedeem + Math.floor(finalSale.paid / 100),
-            };
-          }
-        }
-      }
-
-      // Step 2: Execute ALL WRITES AFTER ALL READS ARE COMPLETED
-      for (const pu of productUpdates) {
-        transaction.update(pu.ref, {
-          stock: pu.newStock,
+  // C3: Offline atomic writeBatch using increment() — NEVER silently skip stock/due updates
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (isOffline) {
+    finalSale.invoiceNo = `${prefix}-OFF-${Date.now().toString().slice(-6)}`;
+    const batch = writeBatch(db);
+    for (const item of items) {
+      if (item.productId) {
+        const productRef = companyDoc(companyId, 'products', String(item.productId));
+        batch.update(productRef, {
+          stock: increment(-item.quantity),
           updatedAt: serverTimestamp(),
         });
       }
-
-      if (customerUpdate) {
-        transaction.update(customerUpdate.ref, {
-          totalDue: customerUpdate.newDue,
-          loyaltyPoints: customerUpdate.newPoints,
-        });
-      }
-
-      const cleanedSale = cleanFirestoreData(finalSale);
-      transaction.set(saleRef, {
-        ...cleanedSale,
-        createdAt: serverTimestamp(),
+    }
+    if (customerId && (due > 0 || pointsEarned > 0 || pointsRedeemed > 0)) {
+      const custRef = companyDoc(companyId, 'customers', customerId);
+      batch.update(custRef, {
+        totalDue: increment(due),
+        loyaltyPoints: increment(pointsEarned - pointsRedeemed),
+        updatedAt: serverTimestamp(),
       });
+    }
+    batch.set(saleRef, {
+      ...cleanFirestoreData(finalSale),
+      createdAt: serverTimestamp(),
     });
-  } catch (e) {
-    console.error('Firestore transaction failed, falling back to direct write:', e);
+    await batch.commit();
+    invalidateCompanyCache(companyId, ['sales', 'products', 'customers']);
+    return serializeDoc<Sale>(finalSale);
+  }
+
+  // Online atomic transaction: invoice counter (H1), stock check (H2), minPrice (M3), COGS snapshot (H8), points check (M7)
+  const counterRef = companyDoc(companyId, 'counters', 'invoice');
+  await runTransaction(db, async (transaction) => {
+    // Step 1: ALL READS FIRST
+    const counterSnap = await transaction.get(counterRef);
+
+    // Aggregate quantities per unique productId so duplicate lines are checked accurately
+    const qtyByProduct = new Map<string, { qty: number; minUnitPrice: number }>();
+    for (const item of items) {
+      if (item.productId) {
+        const pid = String(item.productId);
+        const existing = qtyByProduct.get(pid);
+        if (existing) {
+          existing.qty += item.quantity;
+          existing.minUnitPrice = Math.min(existing.minUnitPrice, item.unitPrice);
+        } else {
+          qtyByProduct.set(pid, { qty: item.quantity, minUnitPrice: item.unitPrice });
+        }
+      }
+    }
+
+    const productUpdates: { ref: DocumentReference; newStock: number }[] = [];
+    const costSnapshotByProduct = new Map<string, number>();
+
+    for (const [pid, req] of qtyByProduct.entries()) {
+      const productRef = companyDoc(companyId, 'products', pid);
+      const productSnap = await transaction.get(productRef);
+      if (!productSnap.exists()) {
+        throw new Error(`Product not found in inventory (ID: ${pid}).`);
+      }
+      const pData = productSnap.data();
+      const currentStock = Number(pData.stock) || 0;
+      if (currentStock < req.qty) {
+        throw new Error(
+          `Insufficient stock for "${pData.name || 'Product'}": only ${currentStock} available, requested ${req.qty}.`
+        );
+      }
+      const minPrice = Number(pData.minPrice) || 0;
+      if (minPrice > 0 && req.minUnitPrice < minPrice) {
+        throw new Error(
+          `Price for "${pData.name || 'Product'}" (৳${req.minUnitPrice}) cannot be lower than minimum price (৳${minPrice}).`
+        );
+      }
+      costSnapshotByProduct.set(pid, Number(pData.purchasePrice) || 0);
+      productUpdates.push({
+        ref: productRef,
+        newStock: currentStock - req.qty,
+      });
+    }
+
+    // Attach snapshotted purchasePrice onto every sale item (H8)
+    for (const item of finalSale.items) {
+      if (item.productId && costSnapshotByProduct.has(String(item.productId))) {
+        item.purchasePrice = costSnapshotByProduct.get(String(item.productId))!;
+      }
+    }
+
+    let customerUpdate: { ref: DocumentReference; newDue: number; newPoints: number } | null = null;
+    if (customerId) {
+      const custRef = companyDoc(companyId, 'customers', customerId);
+      const custSnap = await transaction.get(custRef);
+      if (!custSnap.exists()) {
+        throw new Error('Selected customer record no longer exists.');
+      }
+      const custData = custSnap.data();
+      const currentPoints = Number(custData.loyaltyPoints) || 0;
+      if (pointsRedeemed > currentPoints) {
+        throw new Error(
+          `Insufficient loyalty points: customer has ${currentPoints} points, tried to redeem ${pointsRedeemed}.`
+        );
+      }
+      finalSale.customer = {
+        id: custSnap.id,
+        name: custData.name || 'Customer',
+        phone: custData.phone || '',
+        address: custData.address || '',
+      };
+      if (due > 0 || pointsEarned > 0 || pointsRedeemed > 0) {
+        const currentDue = Number(custData.totalDue) || 0;
+        customerUpdate = {
+          ref: custRef,
+          newDue: Math.round((currentDue + due) * 100) / 100,
+          newPoints: currentPoints - pointsRedeemed + pointsEarned,
+        };
+      }
+    }
+
+    // Compute next atomic invoice sequence number (H1)
+    const nextSeq = (counterSnap.exists() ? Number(counterSnap.data()?.seq) || 0 : 0) + 1;
+    finalSale.invoiceNo = `${prefix}-${String(nextSeq).padStart(5, '0')}`;
+
+    // Step 2: ALL WRITES AFTER READS
+    transaction.set(
+      counterRef,
+      {
+        seq: nextSeq,
+        prefix,
+        companyId,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    for (const pu of productUpdates) {
+      transaction.update(pu.ref, {
+        stock: pu.newStock,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (customerUpdate) {
+      transaction.update(customerUpdate.ref, {
+        totalDue: customerUpdate.newDue,
+        loyaltyPoints: customerUpdate.newPoints,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
     const cleanedSale = cleanFirestoreData(finalSale);
-    await setDoc(saleRef, {
+    transaction.set(saleRef, {
       ...cleanedSale,
       createdAt: serverTimestamp(),
     });
-  }
+  });
 
   invalidateCompanyCache(companyId, ['sales', 'products', 'customers']);
   return serializeDoc<Sale>(finalSale);
@@ -1283,10 +1413,13 @@ export const firestoreReturnSale = async (saleId: string, reason = 'Customer Ret
         const curPoints = Number(custData.loyaltyPoints) || 0;
         const saleDue = Number(sale.due) || 0;
         const salePaid = Number(sale.paid) || 0;
+        const pointsEarned =
+          sale.pointsEarned !== undefined ? Number(sale.pointsEarned) || 0 : Math.floor(salePaid / 100);
+        const pointsRedeemed = Number(sale.pointsRedeemed ?? sale.loyaltyPointsUsed ?? 0) || 0;
         customerAdjust = {
           ref: custRef,
-          newDue: Math.max(0, curDue - saleDue),
-          newPoints: Math.max(0, curPoints - Math.floor(salePaid / 100)),
+          newDue: Math.max(0, Math.round((curDue - saleDue) * 100) / 100),
+          newPoints: Math.max(0, curPoints - pointsEarned + pointsRedeemed),
         };
       }
     }
@@ -1303,14 +1436,17 @@ export const firestoreReturnSale = async (saleId: string, reason = 'Customer Ret
       transaction.update(customerAdjust.ref, {
         totalDue: customerAdjust.newDue,
         loyaltyPoints: customerAdjust.newPoints,
+        updatedAt: serverTimestamp(),
       });
     }
 
-    const returnNote = reason ? `RETURNED: ${reason}` : 'RETURNED';
+    const prevNote = sale.note ? `${String(sale.note).trim()} | ` : '';
+    const returnNote = reason ? `${prevNote}RETURNED: ${reason}` : `${prevNote}RETURNED`;
     transaction.update(saleRef, {
       status: 'RETURNED',
       due: 0,
       note: returnNote,
+      returnedAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
 
@@ -1320,6 +1456,7 @@ export const firestoreReturnSale = async (saleId: string, reason = 'Customer Ret
       status: 'RETURNED',
       due: 0,
       note: returnNote,
+      returnedAt: new Date().toISOString(),
     };
   });
 
@@ -1450,159 +1587,23 @@ export const firestorePayDue = async (saleId: string, amount: number, paymentMet
   });
 };
 
-// 9. REPORTS & DASHBOARD (Company-Isolated, with Cash, Due, Returns, Expenses & Net Profit)
+// 9. REPORTS & DASHBOARD (Shared Accounting Module — H8 & M17 Parity)
 export const firestoreGetDashboardStats = async (shopId?: string, startDate?: string, endDate?: string) => {
-  const [sales, customers, products, expenses] = await Promise.all([
+  const [sales, customers, products, expenses, purchases] = await Promise.all([
     firestoreGetSales(shopId),
     firestoreGetCustomers(shopId),
     firestoreGetProducts(shopId),
     firestoreGetExpenses(shopId),
+    firestoreGetPurchases(shopId),
   ]);
 
-  let totalRevenue = 0;
-  let totalCashCollected = 0;
-  let totalDueAmount = 0;
-  let grossProfit = 0;
-  let totalExpenses = 0;
-  let returnedCount = 0;
-  let returnedAmount = 0;
+  const productCostMap = new Map<string, number>();
+  for (const p of products) {
+    productCostMap.set(String(p.id), Number(p.purchasePrice) || 0);
+  }
 
-  const dailyStats: Record<
-    string,
-    {
-      date: string;
-      revenue: number;
-      cashCollected: number;
-      dueAmount: number;
-      expenses: number;
-      profit: number;
-      netProfit: number;
-      returnedAmount: number;
-      salesCount: number;
-    }
-  > = {};
-
-  const formatLocalDate = (inputDate: any): string => {
-    const d = inputDate ? new Date(inputDate) : new Date();
-    if (isNaN(d.getTime())) return '';
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
-
-  const ensureDay = (dateStr: string) => {
-    if (!dailyStats[dateStr]) {
-      dailyStats[dateStr] = {
-        date: dateStr,
-        revenue: 0,
-        cashCollected: 0,
-        dueAmount: 0,
-        expenses: 0,
-        profit: 0,
-        netProfit: 0,
-        returnedAmount: 0,
-        salesCount: 0,
-      };
-    }
-    return dailyStats[dateStr];
-  };
-
-  const inRange = (dateStr: string) => {
-    if (startDate && (!dateStr || dateStr < startDate)) return false;
-    if (endDate && (!dateStr || dateStr > endDate)) return false;
-    return true;
-  };
-
-  let activeSalesCount = 0;
-  let allTimeCashIn = 0;
-  let allTimeExpenses = 0;
-
-  sales.forEach((sale: any) => {
-    const dateStr = formatLocalDate(sale.createdAt);
-    const sNet = Number(sale.netTotal) || 0;
-
-    if (sale.status === 'RETURNED') {
-      if (inRange(dateStr)) {
-        returnedCount += 1;
-        returnedAmount += sNet;
-        ensureDay(dateStr).returnedAmount += sNet;
-      }
-      return;
-    }
-
-    const sPaid = Number(sale.paid) || 0;
-    const sDue = Number(sale.due) || 0;
-    allTimeCashIn += sPaid;
-
-    // Split cash into initial payment at sale time + later due payments by exact payment date
-    const laterPayments = Array.isArray(sale.payments) ? sale.payments : [];
-    const laterPaidSum = laterPayments.reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0);
-    const initialPaid = Math.max(0, sPaid - laterPaidSum);
-
-    if (inRange(dateStr)) {
-      activeSalesCount += 1;
-      totalRevenue += sNet;
-      totalDueAmount += sDue;
-      totalCashCollected += initialPaid;
-
-      let saleProfit = 0;
-      (sale.items || []).forEach((item: any) => {
-        const pPrice =
-          Number(item.purchasePrice) ||
-          Number(products.find((p) => String(p.id) === String(item.productId))?.purchasePrice) ||
-          0;
-        const qty = Number(item.quantity) || 1;
-        const cogs = pPrice * qty;
-        const itemTotal = Number(item.total) || Number(item.unitPrice || 0) * qty;
-        saleProfit += itemTotal - cogs;
-      });
-      // Adjust profit by invoice-level discount
-      saleProfit -= Number(sale.discount) || 0;
-      grossProfit += saleProfit;
-
-      const dayRow = ensureDay(dateStr);
-      dayRow.revenue += sNet;
-      dayRow.cashCollected += initialPaid;
-      dayRow.dueAmount += sDue;
-      dayRow.profit += saleProfit;
-      dayRow.salesCount += 1;
-    }
-
-    laterPayments.forEach((p: any) => {
-      const pAmt = Number(p.amount) || 0;
-      if (pAmt <= 0) return;
-      const pDate = formatLocalDate(p.date || p.createdAt || sale.createdAt);
-      if (inRange(pDate)) {
-        totalCashCollected += pAmt;
-        ensureDay(pDate).cashCollected += pAmt;
-      }
-    });
-  });
-
-  expenses.forEach((exp) => {
-    const amt = Number(exp.amount) || 0;
-    allTimeExpenses += amt;
-    const dateStr = formatLocalDate(exp.date || exp.createdAt);
-    if (inRange(dateStr)) {
-      totalExpenses += amt;
-      if (dateStr) {
-        ensureDay(dateStr).expenses += amt;
-      }
-    }
-  });
-
-  const dailyList = Object.values(dailyStats)
-    .map((row) => ({
-      ...row,
-      cashBalance: row.cashCollected - row.expenses,
-      netProfit: row.profit - row.expenses,
-    }))
-    .sort((a, b) => b.date.localeCompare(a.date));
-
-  const netProfit = grossProfit - totalExpenses;
-  const cashBalance = totalCashCollected - totalExpenses;
-  const allTimeCashBalance = allTimeCashIn - allTimeExpenses;
+  const agg = aggregateFinancialWindow(sales, expenses, purchases, productCostMap, startDate, endDate);
+  const allTime = aggregateFinancialWindow(sales, expenses, purchases, productCostMap);
 
   const lowStockAlerts = products
     .filter((p) => Number(p.stock) <= 5)
@@ -1616,22 +1617,25 @@ export const firestoreGetDashboardStats = async (shopId?: string, startDate?: st
     }));
 
   return {
-    totalRevenue,
-    totalCashCollected,
-    totalDueAmount,
-    totalExpenses,
-    cashBalance,
-    allTimeCashIn,
-    allTimeExpenses,
-    allTimeCashBalance,
-    grossProfit,
-    totalProfit: grossProfit,
-    netProfit,
-    returnedCount,
-    returnedAmount,
-    totalSales: activeSalesCount,
+    totalRevenue: agg.totalRevenue,
+    totalCashCollected: agg.totalCashCollected,
+    totalDueAmount: agg.totalDueAmount,
+    totalExpenses: agg.totalExpenses,
+    totalPurchasePaid: agg.totalPurchasePaid,
+    totalSupplierDue: agg.totalSupplierDue,
+    cashBalance: agg.cashBalance,
+    allTimeCashIn: allTime.totalCashCollected,
+    allTimeExpenses: allTime.totalExpenses,
+    allTimePurchasePaid: allTime.totalPurchasePaid,
+    allTimeCashBalance: allTime.cashBalance,
+    grossProfit: agg.grossProfit,
+    totalProfit: agg.grossProfit,
+    netProfit: agg.netProfit,
+    returnedCount: agg.returnedCount,
+    returnedAmount: agg.returnedAmount,
+    totalSales: agg.totalSales,
     totalCustomers: customers.length,
-    dailyStats: dailyList,
+    dailyStats: agg.dailyStats,
     alerts: lowStockAlerts,
     recentSales: sales.slice(0, 10),
   };
@@ -1786,46 +1790,70 @@ export const firestoreCreatePurchase = async (purchaseData: any) => {
     }
   }
 
-  try {
-    await runTransaction(db, async (transaction) => {
-      const updates: { ref: DocumentReference; stock: number; price: number }[] = [];
-      for (const item of items) {
-        if (item.productId) {
+  const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (isOffline) {
+    const batch = writeBatch(db);
+    for (const item of items) {
+      if (item.productId) {
+        const qty = Number(item.quantity) || 0;
+        if (qty > 0) {
           const productRef = companyDoc(companyId, 'products', String(item.productId));
-          const prodSnap = await transaction.get(productRef);
-          if (prodSnap.exists()) {
-            const currentStock = prodSnap.data().stock || 0;
-            updates.push({
-              ref: productRef,
-              stock: currentStock + (Number(item.quantity) || 0),
-              price: Number(item.unitPrice) || prodSnap.data().purchasePrice,
-            });
-          }
+          batch.update(productRef, {
+            stock: increment(qty),
+            updatedAt: serverTimestamp(),
+          });
         }
       }
-
-      for (const u of updates) {
-        transaction.update(u.ref, {
-          stock: u.stock,
-          purchasePrice: u.price,
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      const cleanedPurchase = cleanFirestoreData(finalPurchase);
-      transaction.set(purchaseRef, {
-        ...cleanedPurchase,
-        createdAt: serverTimestamp(),
-      });
+    }
+    batch.set(purchaseRef, {
+      ...cleanFirestoreData(finalPurchase),
+      createdAt: serverTimestamp(),
     });
-  } catch (e) {
-    console.error('Transaction failed for purchase, falling back to direct write:', e);
+    await batch.commit();
+    invalidateCompanyCache(companyId, ['purchases', 'products']);
+    return serializeDoc(finalPurchase);
+  }
+
+  // C3 & M9: Strictly atomic transaction (no silent fallback) + moving-average cost calculation
+  await runTransaction(db, async (transaction) => {
+    const updates: { ref: DocumentReference; stock: number; price: number }[] = [];
+    for (const item of items) {
+      if (item.productId) {
+        const productRef = companyDoc(companyId, 'products', String(item.productId));
+        const prodSnap = await transaction.get(productRef);
+        if (prodSnap.exists()) {
+          const currentStock = Math.max(0, Number(prodSnap.data().stock) || 0);
+          const currentCost = Math.max(0, Number(prodSnap.data().purchasePrice) || 0);
+          const qty = Math.max(0, Number(item.quantity) || 0);
+          const unitCost = Math.max(0, Number(item.unitPrice) || currentCost);
+          const nextStock = currentStock + qty;
+          const weightedCost =
+            nextStock > 0
+              ? Math.round(((currentStock * currentCost + qty * unitCost) / nextStock) * 100) / 100
+              : unitCost;
+          updates.push({
+            ref: productRef,
+            stock: nextStock,
+            price: weightedCost,
+          });
+        }
+      }
+    }
+
+    for (const u of updates) {
+      transaction.update(u.ref, {
+        stock: u.stock,
+        purchasePrice: u.price,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
     const cleanedPurchase = cleanFirestoreData(finalPurchase);
-    await setDoc(purchaseRef, {
+    transaction.set(purchaseRef, {
       ...cleanedPurchase,
       createdAt: serverTimestamp(),
     });
-  }
+  });
 
   invalidateCompanyCache(companyId, ['purchases', 'products']);
   return serializeDoc(finalPurchase);
@@ -1837,38 +1865,57 @@ export const firestorePayPurchaseDue = async (
   paymentMethod: string
 ) => {
   const companyId = await requireActiveCompanyId();
-  const purchaseRef = companyDoc(companyId, 'purchases', purchaseId);
-  const snap = await getDoc(purchaseRef);
-  if (!snap.exists()) return null;
+  const requestedAmount = Number(amount);
+  if (!Number.isFinite(requestedAmount) || requestedAmount <= 0) {
+    throw new Error('Payment amount must be a valid number greater than zero.');
+  }
+  const cleanMethod = String(paymentMethod || 'CASH').trim() || 'CASH';
+  const purchaseRef = companyDoc(companyId, 'purchases', String(purchaseId));
 
-  const purchase = snap.data();
-  const payAmount = Math.min(amount, purchase.due || 0);
-  const updatedPaid = (purchase.paid || 0) + payAmount;
-  const updatedDue = Math.max(0, (purchase.due || 0) - payAmount);
-  const payments = Array.isArray(purchase.payments) ? [...purchase.payments] : [];
-  payments.push({
-    id: `ppay-${Date.now()}`,
-    amount: payAmount,
-    paymentMethod: paymentMethod || 'Cash',
-    date: new Date().toISOString(),
-    createdAt: new Date().toISOString(),
-  });
+  // M9: Atomic transaction for supplier due payment
+  const result = await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(purchaseRef);
+    if (!snap.exists()) {
+      throw new Error('Purchase record not found.');
+    }
+    const purchase = snap.data();
+    const prevDue = Number(purchase.due) || 0;
+    const prevPaid = Number(purchase.paid) || 0;
+    if (prevDue <= 0) {
+      throw new Error('This purchase has no remaining due balance.');
+    }
 
-  await updateDoc(purchaseRef, {
-    paid: updatedPaid,
-    due: updatedDue,
-    payments,
-    updatedAt: serverTimestamp(),
+    const payAmount = Math.round(Math.min(requestedAmount, prevDue) * 100) / 100;
+    const updatedPaid = Math.round((prevPaid + payAmount) * 100) / 100;
+    const updatedDue = Math.max(0, Math.round((prevDue - payAmount) * 100) / 100);
+    const nowIso = new Date().toISOString();
+    const payments = Array.isArray(purchase.payments) ? [...purchase.payments] : [];
+    payments.push({
+      id: `ppay-${Date.now()}`,
+      amount: payAmount,
+      paymentMethod: cleanMethod,
+      date: nowIso,
+      createdAt: nowIso,
+    });
+
+    transaction.update(purchaseRef, {
+      paid: updatedPaid,
+      due: updatedDue,
+      payments,
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      id: purchaseId,
+      ...purchase,
+      paid: updatedPaid,
+      due: updatedDue,
+      payments,
+    };
   });
 
   invalidateCompanyCache(companyId, ['purchases']);
-  return serializeDoc({
-    id: purchaseId,
-    ...purchase,
-    paid: updatedPaid,
-    due: updatedDue,
-    payments,
-  });
+  return serializeDoc(result);
 };
 
 // 12. COMPANY BACKUP & RESTORE (100% Tenant-Isolated JSON Export/Import)
@@ -1883,6 +1930,8 @@ const BACKUP_COLLECTIONS = [
   'purchases',
   'paymentMethods',
   'settings',
+  'staff',
+  'counters',
 ] as const;
 
 export const firestoreExportCompanyBackup = async () => {
@@ -1896,11 +1945,20 @@ export const firestoreExportCompanyBackup = async () => {
   }
 
   return {
-    version: '2.0',
+    version: '2.3',
     exportedAt: new Date().toISOString(),
     companyName: company?.name || 'My Company',
     collections: collectionsData,
   };
+};
+
+const TIMESTAMP_FIELDS = ['createdAt', 'updatedAt', 'returnedAt'] as const;
+
+const toFirestoreTimestampIfIso = (val: any): any => {
+  if (typeof val !== 'string' || !val.trim()) return val;
+  const parsed = new Date(val);
+  if (isNaN(parsed.getTime())) return val;
+  return Timestamp.fromDate(parsed);
 };
 
 export const firestoreImportCompanyBackup = async (backupPayload: any) => {
@@ -1918,16 +1976,25 @@ export const firestoreImportCompanyBackup = async (backupPayload: any) => {
 
     for (const row of rows) {
       if (!row || typeof row !== 'object') continue;
-      const docId = row.id ? String(row.id) : doc(companyCol(companyId, colName)).id;
+      const rawId = row.id ? String(row.id).trim() : '';
+      if (rawId && (rawId.includes('/') || rawId === '.' || rawId === '..')) {
+        throw new Error(`Invalid document ID "${rawId}" in collection "${colName}".`);
+      }
+      const docId = rawId || doc(companyCol(companyId, colName)).id;
+
+      const restoredRow: any = { ...row };
+      // H7: Restore historical ISO timestamps as real Firestore Timestamps instead of deleting createdAt
+      for (const field of TIMESTAMP_FIELDS) {
+        if (restoredRow[field] !== undefined && restoredRow[field] !== null) {
+          restoredRow[field] = toFirestoreTimestampIfIso(restoredRow[field]);
+        }
+      }
+
       const cleaned = cleanFirestoreData({
-        ...row,
+        ...restoredRow,
         companyId,
         updatedAt: serverTimestamp(),
       });
-      // Remove stringified timestamp on createdAt so rules accepting timestamp/null never reject
-      if (typeof cleaned.createdAt === 'string') {
-        delete cleaned.createdAt;
-      }
       if (colName !== 'sales' && colName !== 'purchases' && colName !== 'paymentMethods') {
         delete cleaned.id;
       }

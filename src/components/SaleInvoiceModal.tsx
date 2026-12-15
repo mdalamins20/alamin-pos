@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Download, Printer, X } from 'lucide-react';
 import { downloadInvoicePDF } from '../utils/pdfGenerator';
 import { getImageUrl } from '../lib/utils';
+import { useGetShopsQuery } from '../store/apiSlice';
 import toast from 'react-hot-toast';
 
 interface SaleInvoiceModalProps {
@@ -43,6 +44,7 @@ export function SaleInvoiceModal({
 }: SaleInvoiceModalProps) {
   const [downloading, setDownloading] = useState(false);
   const autoDownloadedRef = useRef<string | null>(null);
+  const { data: shops = [] } = useGetShopsQuery({});
 
   const invoiceKey = invoiceData?.id || invoiceData?.invoiceNo || null;
 
@@ -84,7 +86,14 @@ export function SaleInvoiceModal({
   if (!invoiceData) return null;
 
   const shop = invoiceData.shop || {};
-  const shopName = shop.name || 'My Showroom';
+  const liveShop = shops.find(
+    (s: any) =>
+      (invoiceData.shopId && String(s.id) === String(invoiceData.shopId)) ||
+      (shop.id && String(s.id) === String(shop.id))
+  );
+  // H9: Resolve live logo from cached shops list instead of embedding base64 in every sale doc
+  const shopLogo = shop.logo || liveShop?.logo || '';
+  const shopName = shop.name || liveShop?.name || 'My Showroom';
   const customer = invoiceData.customer || null;
   const items = Array.isArray(invoiceData.items) ? invoiceData.items : [];
   const subTotal = Number(invoiceData.totalAmount ?? invoiceData.subtotal ?? 0);
@@ -98,6 +107,8 @@ export function SaleInvoiceModal({
     invoiceData.netTotal ?? Math.max(0, subTotal - discount - loyaltyDiscount + vat + deliveryCharge)
   );
   const paid = Number(invoiceData.paid || 0);
+  const tendered = Number(invoiceData.tendered ?? paid);
+  const change = Number(invoiceData.change ?? Math.max(0, tendered - netTotal));
   const due = Number(invoiceData.due ?? Math.max(0, netTotal - paid));
   const createdDate = invoiceData.createdAt ? new Date(invoiceData.createdAt) : new Date();
   const validDate = isNaN(createdDate.getTime()) ? new Date() : createdDate;
@@ -159,9 +170,9 @@ export function SaleInvoiceModal({
               {/* Shop Header */}
               <div className="flex justify-between items-start mb-6">
                 <div className="flex flex-col items-start gap-2">
-                  {shop.logo && (
+                  {shopLogo && (
                     <img
-                      src={getImageUrl(shop.logo)}
+                      src={getImageUrl(shopLogo)}
                       alt="Shop Logo"
                       className="w-24 h-24 rounded border-2 border-primary object-contain p-1"
                     />
@@ -323,6 +334,18 @@ export function SaleInvoiceModal({
                     <span className="font-semibold">Paid Amount</span>
                     <span className="font-bold">৳ {paid.toFixed(2)}</span>
                   </div>
+                  {change > 0 && (
+                    <>
+                      <div className="flex justify-between py-1.5 px-2 text-xs text-gray-600">
+                        <span>Cash Tendered</span>
+                        <span>৳ {tendered.toFixed(2)}</span>
+                      </div>
+                      <div className="flex justify-between py-1.5 px-2 border-b border-gray-200 text-xs font-semibold text-emerald-700">
+                        <span>Change Returned</span>
+                        <span>৳ {change.toFixed(2)}</span>
+                      </div>
+                    </>
+                  )}
                   {due > 0 && (
                     <div className="flex justify-between py-2 px-2 font-bold text-red-600">
                       <span>Due Amount</span>

@@ -36,6 +36,7 @@ interface ProductFormProps {
   initialValues?: Partial<ProductFormValues>;
   isSubmitting: boolean;
   onSubmit: (payload: any) => Promise<void>;
+  onAdjustStock?: (delta: number, reason: string) => Promise<void>;
 }
 
 const emptyValues: ProductFormValues = {
@@ -61,6 +62,7 @@ export function ProductForm({
   initialValues,
   isSubmitting,
   onSubmit,
+  onAdjustStock,
 }: ProductFormProps) {
   const router = useRouter();
   const { data: categories } = useGetCategoriesQuery({});
@@ -75,6 +77,8 @@ export function ProductForm({
   const [showQuickCategory, setShowQuickCategory] = useState(false);
   const [quickCategoryName, setQuickCategoryName] = useState('');
   const [creatingCat, setCreatingCat] = useState(false);
+  const [stockDelta, setStockDelta] = useState('');
+  const [adjustingStock, setAdjustingStock] = useState(false);
 
   useEffect(() => {
     if (initialValues) {
@@ -141,17 +145,38 @@ export function ProductForm({
       return;
     }
 
+    const minP = parseFloat(form.minPrice) || 0;
+    const costP = parseFloat(form.purchasePrice) || 0;
+    const sellP = parseFloat(form.sellingPrice) || 0;
+    const maxP = parseFloat(form.maxPrice) || 0;
+
+    // M14: Price ordering validation
+    if (minP < 0 || costP < 0 || sellP < 0 || maxP < 0) {
+      toast.error('Prices cannot be negative.');
+      return;
+    }
+    if (minP > 0 && sellP < minP) {
+      toast.error(`Selling price (৳${sellP}) cannot be lower than Minimum Price (৳${minP}).`);
+      return;
+    }
+    if (maxP > 0 && sellP > maxP) {
+      toast.error(`Selling price (৳${sellP}) cannot be higher than Maximum Price (৳${maxP}).`);
+      return;
+    }
+    if (costP > 0 && sellP < costP) {
+      toast('Note: Selling price is below purchase cost.', { icon: '⚠️' });
+    }
+
     const chosenCatId = form.categoryId || (categories?.[0]?.id ? String(categories[0].id) : '');
     const chosenCat = categories?.find((c: any) => String(c.id) === String(chosenCatId));
 
-    await onSubmit({
+    const payload: any = {
       name: form.name.trim(),
       barcode: form.barcode.trim() || '',
-      minPrice: parseFloat(form.minPrice) || 0,
-      purchasePrice: parseFloat(form.purchasePrice) || 0,
-      sellingPrice: parseFloat(form.sellingPrice) || 0,
-      maxPrice: parseFloat(form.maxPrice) || 0,
-      stock: parseInt(form.stock, 10) || 0,
+      minPrice: minP,
+      purchasePrice: costP,
+      sellingPrice: sellP,
+      maxPrice: maxP,
       categoryId: chosenCatId,
       category: chosenCat || null,
       brandId: form.brandId || '1',
@@ -161,7 +186,30 @@ export function ProductForm({
       woodType: form.woodType.trim(),
       fabricType: form.fabricType.trim(),
       image: form.image || null,
-    });
+    };
+
+    // H3: Only write initial stock on create; in edit mode stock is adjusted atomically via delta
+    if (mode === 'create') {
+      payload.stock = Math.max(0, parseInt(form.stock, 10) || 0);
+    }
+
+    await onSubmit(payload);
+  };
+
+  const handleApplyStockDelta = async () => {
+    if (!onAdjustStock || adjustingStock) return;
+    const delta = parseInt(stockDelta, 10);
+    if (isNaN(delta) || delta === 0) {
+      toast.error('Enter a non-zero quantity (e.g. 5 to add or -2 to deduct).');
+      return;
+    }
+    setAdjustingStock(true);
+    try {
+      await onAdjustStock(delta, 'Manual Stock Adjustment');
+      setStockDelta('');
+    } finally {
+      setAdjustingStock(false);
+    }
   };
 
   return (
@@ -340,15 +388,50 @@ export function ProductForm({
                   </div>
                   <div>
                     <label className="text-sm font-medium block mb-1">
-                      {mode === 'create' ? 'Initial Stock Quantity *' : 'Current Stock Quantity *'}
+                      {mode === 'create' ? 'Initial Stock Quantity *' : 'Current Live Stock (Read-Only)'}
                     </label>
-                    <Input
-                      type="number"
-                      min="0"
-                      required
-                      value={form.stock}
-                      onChange={(e) => setForm({ ...form, stock: e.target.value })}
-                    />
+                    {mode === 'create' ? (
+                      <Input
+                        type="number"
+                        min="0"
+                        required
+                        value={form.stock}
+                        onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                      />
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="number"
+                            value={form.stock}
+                            disabled
+                            className="bg-muted font-bold w-24 text-center"
+                          />
+                          {onAdjustStock && (
+                            <>
+                              <Input
+                                type="number"
+                                placeholder="+5 or -2"
+                                value={stockDelta}
+                                onChange={(e) => setStockDelta(e.target.value)}
+                                className="flex-1"
+                              />
+                              <button
+                                type="button"
+                                disabled={adjustingStock || !stockDelta.trim()}
+                                onClick={handleApplyStockDelta}
+                                className="px-3 h-10 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap disabled:opacity-50 cursor-pointer"
+                              >
+                                {adjustingStock ? '...' : 'Adjust (+/-)'}
+                              </button>
+                            </>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground">
+                          Use atomic Adjust (+/-) so concurrent POS sales are never overwritten.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 </div>
 

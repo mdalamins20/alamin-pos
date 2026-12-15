@@ -83,8 +83,9 @@ export default function DuesPage() {
       setShowInvoice(true);
       toast.success('Due payment recorded successfully!');
     } catch (err: any) {
-      console.error('Pay Due error:', err);
-      toast.error(err?.message || err?.data?.message || 'Failed to record payment.');
+      const msg = err?.message || err?.data?.message || 'Failed to record payment.';
+      console.warn('Pay Due failed:', msg);
+      toast.error(msg);
     } finally {
       setIsPaying(false);
     }

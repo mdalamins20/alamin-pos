@@ -5,6 +5,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Store, Gift } from 'lucide-react';
 import { SaleInvoiceModal } from '../../components/SaleInvoiceModal';
 import AppLayout from '@/components/AppLayout';
+import { auth } from '../../lib/firebase/config';
 import { getImageUrl } from '../../lib/utils';
 import { Input } from '../../components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
@@ -193,16 +194,19 @@ export default function POSPage() {
     });
   }, [products, activeShop, showAllShowroomsProducts]);
 
-  // Accurate Pricing Math: VAT (%) is strictly percentage of taxable amount!
+  // Accurate Pricing Math: cap discount <= subTotal (M4), distinguish tendered vs paid & change (H5)
   const subTotal = cart.reduce((acc, item) => acc + Number(item.price || 0) * Number(item.quantity || 1), 0);
+  const effectiveDiscount = Math.min(subTotal, Math.max(0, Number(discount) || 0));
   const availableCustomerPoints = Number(activeCustomer?.loyaltyPoints || 0);
-  const maxRedeemablePoints = Math.min(availableCustomerPoints, Math.floor(Math.max(0, subTotal - discount)));
+  const maxRedeemablePoints = Math.min(availableCustomerPoints, Math.floor(Math.max(0, subTotal - effectiveDiscount)));
   const effectiveLoyaltyPoints = Math.min(loyaltyPointsToRedeem, maxRedeemablePoints);
   const loyaltyDiscount = effectiveLoyaltyPoints; // 1 point = ৳1 discount
-  const taxableAmount = Math.max(0, subTotal - discount - loyaltyDiscount);
+  const taxableAmount = Math.max(0, subTotal - effectiveDiscount - loyaltyDiscount);
   const vatAmount = Math.round(taxableAmount * (Number(vatPercent || 0) / 100) * 100) / 100;
   const total = Math.max(0, Math.round((taxableAmount + vatAmount + Number(deliveryCharge || 0)) * 100) / 100);
-  const actualPaid = paidInput === '' ? total : Math.max(0, parseFloat(paidInput) || 0);
+  const tenderedAmount = paidInput === '' ? total : Math.max(0, parseFloat(paidInput) || 0);
+  const actualPaid = Math.round(Math.min(tenderedAmount, total) * 100) / 100;
+  const changeAmount = Math.round(Math.max(0, tenderedAmount - total) * 100) / 100;
   const dueAmount = Math.max(0, Math.round((total - actualPaid) * 100) / 100);
 
   const handleClearCart = () => {
@@ -221,15 +225,13 @@ export default function POSPage() {
     if (e.key === 'Enter' && barcode.trim()) {
       const term = barcode.trim().toLowerCase();
       const pool = showAllShowroomsProducts ? products : visibleProducts;
-      let data = pool.find(
+      // M19: Exact match on barcode, ID, or exact name (no silent fuzzy includes() mis-adds)
+      const data = pool.find(
         (p: any) =>
           (p.barcode && String(p.barcode).trim().toLowerCase() === term) ||
           String(p.id).toLowerCase() === term ||
           String(p.name || '').trim().toLowerCase() === term
       );
-      if (!data) {
-        data = pool.find((p: any) => String(p.name || '').toLowerCase().includes(term));
-      }
       if (!data && !showAllShowroomsProducts) {
         const otherShopProduct = products.find(
           (p: any) =>
@@ -272,6 +274,27 @@ export default function POSPage() {
       toast.error('No products selected! Please add products to the cart.');
       return;
     }
+    if (!profile) {
+      toast.error('Loading staff profile... Please wait a moment and try again.');
+      return;
+    }
+    // H6: Block due/credit sale unless a customer is selected
+    if (dueAmount > 0 && !selectedCustomerId) {
+      toast.error('Please select a customer for Due / Credit sales, or collect the full amount.');
+      return;
+    }
+    // M3: Re-validate every line item's minPrice / maxPrice before submitting
+    for (const item of cart) {
+      const unitP = Number(item.price) || 0;
+      if (item.minPrice > 0 && unitP < item.minPrice) {
+        toast.error(`"${item.name}" price (৳${unitP}) cannot be below minimum price (৳${item.minPrice}).`);
+        return;
+      }
+      if (item.maxPrice > 0 && unitP > item.maxPrice) {
+        toast.error(`"${item.name}" price (৳${unitP}) cannot exceed maximum price (৳${item.maxPrice}).`);
+        return;
+      }
+    }
 
     submittingRef.current = true;
     setIsSubmitting(true);
@@ -296,19 +319,21 @@ export default function POSPage() {
       const response = await createSale({
         customerId: selectedCustomerId ? String(selectedCustomerId) : null,
         customer: resolvedCustomer,
-        sellerId: profile?.id || 'admin',
-        sellerName: profile?.name || 'Administrator',
+        sellerId: auth.currentUser?.uid || profile.id,
+        sellerName: profile.name || 'Staff',
         shopId: activeShop?.id || null,
         shop: activeShop || null,
         totalAmount: subTotal,
-        discount: discount || 0,
+        discount: effectiveDiscount,
         vatPercent: vatPercent || 0,
         vat: vatAmount,
         deliveryCharge: deliveryCharge || 0,
         loyaltyPointsUsed: effectiveLoyaltyPoints,
         loyaltyDiscount,
         netTotal: total,
+        tendered: tenderedAmount,
         paid: actualPaid,
+        change: changeAmount,
         due: dueAmount,
         paymentMethod: paymentMethod || defaultPaymentMethod,
         items: cartSnapshot,
@@ -320,14 +345,16 @@ export default function POSPage() {
         customer: response?.customer || resolvedCustomer,
         shop: response?.shop || activeShop || null,
         totalAmount: response?.totalAmount ?? subTotal,
-        discount: response?.discount ?? (discount || 0),
+        discount: response?.discount ?? effectiveDiscount,
         vatPercent: response?.vatPercent ?? (vatPercent || 0),
         vat: response?.vat ?? vatAmount,
         deliveryCharge: response?.deliveryCharge ?? (deliveryCharge || 0),
         loyaltyPointsUsed: response?.loyaltyPointsUsed ?? effectiveLoyaltyPoints,
         loyaltyDiscount: response?.loyaltyDiscount ?? loyaltyDiscount,
         netTotal: response?.netTotal ?? total,
+        tendered: response?.tendered ?? tenderedAmount,
         paid: response?.paid ?? actualPaid,
+        change: response?.change ?? changeAmount,
         due: response?.due ?? dueAmount,
         paymentMethod: response?.paymentMethod || paymentMethod || defaultPaymentMethod,
         sellerName: response?.sellerName || profile?.name || 'Staff',
@@ -790,6 +817,12 @@ export default function POSPage() {
                     className="w-28 h-8 text-right font-bold text-sm border-green-400 focus-visible:ring-green-500 bg-white"
                   />
                 </div>
+                {changeAmount > 0 && (
+                  <div className="flex justify-between items-center text-xs font-bold text-emerald-700 pt-1 border-t border-emerald-200">
+                    <span>Change Returned:</span>
+                    <span className="text-sm">৳ {Number(changeAmount).toFixed(2)}</span>
+                  </div>
+                )}
                 {dueAmount > 0 && (
                   <div className="flex justify-between items-center text-xs font-bold text-red-600 pt-1 border-t border-red-200">
                     <span>Due Balance:</span>
@@ -873,7 +906,7 @@ export default function POSPage() {
                 </button>
                 <button
                   type="button"
-                  disabled={isSubmitting || cart.length === 0}
+                  disabled={isSubmitting || !profile || cart.length === 0}
                   onClick={handleCheckout}
                   className="col-span-2 px-4 py-3 bg-primary text-primary-foreground font-bold rounded-lg hover:bg-primary/90 text-sm sm:text-base shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >

@@ -32,6 +32,7 @@ import {
 import { clearCart, setSelectedShops as setReduxSelectedShops } from '../store/posSlice';
 import { signOutTenant } from '../lib/firebase/tenantAuth';
 import { clearAllCompanyReadCache } from '../lib/firebase/readCache';
+import { canPerform, isOwnerOrAdmin } from '../lib/permissions';
 
 const navItems = [
   { name: 'Dashboard', href: '/dashboard', icon: Home },
@@ -81,6 +82,20 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
       } catch {}
     }
   }, [dispatch]);
+
+  // M18: Sanitize selectedShops against live shops list so deleted showrooms never break filtering
+  useEffect(() => {
+    if (!Array.isArray(shops) || shops.length === 0 || selectedShops.length === 0) return;
+    const validIds = new Set(shops.map((s: any) => String(s.id)));
+    const cleaned = selectedShops.filter((id) => validIds.has(String(id)));
+    if (cleaned.length !== selectedShops.length) {
+      setSelectedShops(cleaned);
+      dispatch(setReduxSelectedShops(cleaned));
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('selectedShops', JSON.stringify(cleaned));
+      }
+    }
+  }, [shops, selectedShops, dispatch]);
 
   useEffect(() => {
     if (company?.name && typeof window !== 'undefined') {
@@ -133,25 +148,11 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   };
 
   const roleName = typeof profile?.role === 'object' ? profile?.role?.name : profile?.role;
-  const isAdmin =
-    Boolean(profile?.isOwner) ||
-    !roleName ||
-    String(roleName).toLowerCase() === 'admin';
+  const isAdmin = isOwnerOrAdmin(profile);
 
   const checkAccess = (itemName: string) => {
-    if (isLoading) return true;
-    if (isAdmin) return true;
-    if (!profile?.permissions) return true;
-    try {
-      const perms =
-        typeof profile.permissions === 'string'
-          ? JSON.parse(profile.permissions)
-          : profile.permissions;
-      const itemPerms = perms[itemName];
-      return itemPerms ? itemPerms.view !== false : true;
-    } catch {
-      return true;
-    }
+    if (isLoading || !profile) return false;
+    return canPerform(profile, itemName, 'view');
   };
 
   const brandName = company?.name || profile?.companyName || 'Al-amin POS';

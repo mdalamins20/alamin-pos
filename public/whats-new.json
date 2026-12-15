@@ -1,7 +1,32 @@
 {
-  "generatedAt": "2026-12-15T08:09:45.785Z",
-  "latestReleaseId": "v2.2.0",
+  "generatedAt": "2026-12-15T08:51:01.548Z",
+  "latestReleaseId": "v2.3.0",
   "releases": [
+    {
+      "id": "v2.3.0",
+      "version": "2.3.0",
+      "date": "2026-12-15",
+      "title": "Security & Accounting Audit Hardening — Atomic Stock/Invoices, Role-Aware Rules & Profit Parity",
+      "summary": "Fixed all Critical, High, and key Medium/Low security, accounting, and concurrency bugs identified in the full static audit.",
+      "newFeatures": [
+        "Atomic Firestore Invoice Counter (companies/{cid}/counters/invoice) guaranteeing zero duplicate invoice numbers across concurrent registers.",
+        "Dedicated Atomic Stock Adjustment (+/- Delta) control on Edit Product so updating product info never overwrites live POS stock.",
+        "Cash Tendered & Change Returned display in POS, Sales Orders, and Printable Invoices so cash collected is never overstated.",
+        "Persistent Held Sales in localStorage preserving cart, discount, VAT, and delivery charge without losing active carts on restore.",
+        "Verified-email enforcement for Email/Password accounts and Staff Invites with one-click Resend Verification Email."
+      ],
+      "fixes": [
+        "CRITICAL (C1): Removing a staff user now immediately disables users/{uid} and locks out their session in both Firestore Security Rules and AppShell.",
+        "CRITICAL (C2): Enforced role-aware backend permissions in Firestore Security Rules (Cashiers restricted to stock/due updates; Manager/Admin for pricing, returns, and edits).",
+        "CRITICAL (C3): Removed silent non-transactional fallbacks in Sale and Purchase creation; offline sales/purchases now commit via atomic writeBatch with increment().",
+        "HIGH (H2, H6, H7, H8, H9): Blocked overselling inside transactions, enforced customer selection for Due sales, preserved historical Timestamps on Backup/Restore, snapshotted purchasePrice on sale items with shared accounting parity across Dashboard & Reports, and removed base64 logo bloat from sale docs.",
+        "MEDIUM & LOW (M1-M19, H10, L5, L8, L10): Default-deny RBAC, fail-closed AppShell route guard, min/max price & discount caps, exact loyalty point reversal on returns, atomic supplier due payments + moving-average cost, UTF-8 BOM & formula-injection safe CSV exports, delete guards for linked Shops/Categories, and safe GitPush.bat (removed --force)."
+      ],
+      "improvements": [
+        "Removed unused Firebase ID token storage from localStorage and added recursive nested Timestamp serialization.",
+        "Unified Dashboard, Reports, and server stats onto a single shared accounting engine (src/lib/accounting.ts)."
+      ]
+    },
     {
       "id": "v2.2.0",
       "version": "2.2.0",

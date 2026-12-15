@@ -20,6 +20,7 @@ rules_version = '2';
 //      - shopId: string | null (optional, <= 128 chars)
 //      - permissions: map | string | null (optional; immutable by self post-onboarding)
 //      - salesTarget: number | null (optional, >= 0)
+//      - status: string | null (optional, 'active' | 'disabled')
 //      - createdAt: timestamp | null (optional; immutable post-onboarding)
 //      - updatedAt: timestamp | null (optional)
 //
@@ -49,6 +50,7 @@ rules_version = '2';
 //    - paymentMethods/{methodId}: payment gateways/methods (name, isActive, companyId, timestamps)
 //    - settings/{settingId}: company-wide settings (e.g. 'general': appName, currency, vatPercentage, invoiceHeader, invoiceFooter, invoicePrefix, monthlySalesTarget, loyaltyRate, phone, address, email, logo)
 //    - staff/{staffId}: company staff directory & monthly sales targets (supports dynamic target_YYYY_MM fields)
+//    - counters/{counterId}: atomic sequential counters (e.g. invoice numbering: seq, prefix, companyId, updatedAt)
 //
 // 4. Collection: staffInvites/{emailLower}
 //    Document ID: Lowercased email address of the invited staff member
@@ -91,6 +93,12 @@ service cloud.firestore {
              request.auth.token.email.size() > 0;
     }
 
+    function hasVerifiedAuthEmail() {
+      return hasAuthEmail() &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true;
+    }
+
     function authEmailLower() {
       return request.auth.token.email.lower();
     }
@@ -126,12 +134,18 @@ service cloud.firestore {
              companyDocOwnedByCaller(companyId);
     }
 
-    function userDocMatchesCompany(companyId) {
-      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-      return isBoundUser(userData) && userData.companyId == companyId;
+    function isActiveUserData(userData) {
+      return !('status' in userData) || userData.status != 'disabled';
     }
 
-    // Verified Company Staff: checks canonical users/{uid}.companyId AND parent company existence
+    function userDocMatchesCompany(companyId) {
+      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isBoundUser(userData) &&
+             userData.companyId == companyId &&
+             isActiveUserData(userData);
+    }
+
+    // Verified Company Staff: checks canonical users/{uid}.companyId, active status, AND parent company existence
     function isCompanyStaffMember(companyId) {
       return isAuthenticated() &&
              companyExists(companyId) &&
@@ -144,12 +158,17 @@ service cloud.firestore {
       return isCompanyOwner(companyId) || isCompanyStaffMember(companyId);
     }
 
-    function userDocIsCompanyAdmin(companyId) {
+    function userDocHasRole(companyId, roleId) {
       let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
       return isBoundUser(userData) &&
              userData.companyId == companyId &&
+             isActiveUserData(userData) &&
              'roleId' in userData &&
-             userData.roleId == 1;
+             userData.roleId == roleId;
+    }
+
+    function userDocIsCompanyAdmin(companyId) {
+      return userDocHasRole(companyId, 1);
     }
 
     // Verified Company Admin: canonical owner OR active company member assigned roleId == 1 (Admin) by the owner
@@ -159,6 +178,19 @@ service cloud.firestore {
               companyExists(companyId) &&
               exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
               userDocIsCompanyAdmin(companyId));
+    }
+
+    // Verified Company Manager or Admin: canonical owner OR active member assigned roleId == 1 (Admin) or 2 (Manager)
+    function isCompanyManagerOrAdmin(companyId) {
+      return isCompanyAdmin(companyId) ||
+             (isCompanyStaffMember(companyId) && userDocHasRole(companyId, 2));
+    }
+
+    function staffRoleMatchesUserDoc(data) {
+      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return 'roleId' in userData &&
+             'roleId' in data &&
+             data.roleId == userData.roleId;
     }
 
     // Separate helper so `get()` is only evaluated after `exists()` short-circuits
@@ -175,7 +207,7 @@ service cloud.firestore {
     }
 
     function hasValidStaffInvite(data) {
-      return hasAuthEmail() &&
+      return hasVerifiedAuthEmail() &&
              isBoundUser(data) &&
              companyExists(data.companyId) &&
              exists(/databases/$(database)/documents/staffInvites/$(authEmailLower())) &&
@@ -311,6 +343,8 @@ service cloud.firestore {
               (data.permissions is map && data.permissions.size() <= 50) ||
               (data.permissions is string && data.permissions.size() <= 5000)) &&
              isValidOptNum(data, 'salesTarget', 0, 1000000000000) &&
+             (!('status' in data) || data.status == null ||
+              (data.status is string && data.status in ['active', 'disabled'])) &&
              isValidOptDateValue(data, 'createdAt') &&
              isValidOptDateValue(data, 'updatedAt');
     }
@@ -380,6 +414,8 @@ service cloud.firestore {
               (data.permissions is map && data.permissions.size() <= 50) ||
               (data.permissions is string && data.permissions.size() <= 5000)) &&
              isValidOptNum(data, 'salesTarget', 0, 1000000000000) &&
+             (!('status' in data) || data.status == null ||
+              (data.status is string && data.status in ['active', 'disabled'])) &&
              isValidOptList(data, 'targets', 120) &&
              isValidOptDateValue(data, 'createdAt') &&
              isValidOptDateValue(data, 'updatedAt');
@@ -477,14 +513,19 @@ service cloud.firestore {
              isValidOptNum(data, 'deliveryCharge', 0, 1000000000000) &&
              isValidOptNum(data, 'loyaltyPointsUsed', 0, 1000000000) &&
              isValidOptNum(data, 'loyaltyDiscount', 0, 1000000000000) &&
+             isValidOptNum(data, 'pointsEarned', 0, 1000000000) &&
+             isValidOptNum(data, 'pointsRedeemed', 0, 1000000000) &&
              isValidOptNum(data, 'netTotal', 0, 1000000000000) &&
              isValidOptNum(data, 'paid', 0, 1000000000000) &&
              isValidOptNum(data, 'due', 0, 1000000000000) &&
+             isValidOptNum(data, 'tendered', 0, 1000000000000) &&
+             isValidOptNum(data, 'change', 0, 1000000000000) &&
              isValidOptNum(data, 'lastPaymentAmount', 0, 1000000000000) &&
              isValidOptStr(data, 'paymentMethod', 100) &&
              isValidOptStr(data, 'lastPaymentMethod', 100) &&
              isValidOptDateValue(data, 'lastPaymentDate') &&
              isValidOptStr(data, 'status', 50) &&
+             isValidOptDateValue(data, 'returnedAt') &&
              isValidOptStr(data, 'deliveryStatus', 50) &&
              isValidOptDateValue(data, 'deliveryDate') &&
              isValidOptStr(data, 'note', 2000) &&
@@ -632,7 +673,7 @@ service cloud.firestore {
                          (isSelf(userId) &&
                           isBoundUser(resource.data) &&
                           immutableIfPresent('createdAt') &&
-                          areImmutableFieldsUnchanged(['companyId', 'isOwner', 'roleId', 'role', 'permissions']) &&
+                          areImmutableFieldsUnchanged(['companyId', 'isOwner', 'roleId', 'role', 'permissions', 'status']) &&
                           request.resource.data.diff(resource.data).affectedKeys()
                             .hasOnly(['name', 'profilePicture', 'companyName', 'updatedAt'])) ||
 
@@ -642,13 +683,14 @@ service cloud.firestore {
                           immutableIfPresent('createdAt') &&
                           isBoundUser(request.resource.data) &&
                           request.resource.data.companyId == resource.data.companyId &&
-                          // Owner cannot elevate another user to isOwner == true or modify another owner
+                          // Owner cannot elevate another user to isOwner == true, modify another owner, or disable themselves
                           (userId == request.auth.uid
-                            ? areImmutableFieldsUnchanged(['isOwner'])
+                            ? (areImmutableFieldsUnchanged(['isOwner']) &&
+                               (!('status' in request.resource.data) || request.resource.data.status != 'disabled'))
                             : (isNotOwnerFlag(resource.data) && isNotOwnerFlag(request.resource.data))) &&
                           request.resource.data.diff(resource.data).affectedKeys()
                             .hasOnly(['name', 'email', 'phone', 'profilePicture', 'roleId', 'role',
-                                      'shopId', 'permissions', 'salesTarget', 'companyName', 'updatedAt']))
+                                      'shopId', 'permissions', 'salesTarget', 'companyName', 'status', 'updatedAt']))
                        );
 
       // Prevent client-side deletion of global auth user records
@@ -703,15 +745,20 @@ service cloud.firestore {
         allow delete: if isCompanyAdmin(companyId);
       }
 
-      // Operational Subcollections: read/create/update for company members; destructive delete restricted to Company Admins
+      // Operational Subcollections: role-aware access for Admin/Manager vs Cashier; destructive delete restricted to Company Admins
       match /products/{productId} {
         allow read: if isCompanyMember(companyId);
-        allow create: if isCompanyMember(companyId) &&
+        allow create: if isCompanyManagerOrAdmin(companyId) &&
                          isValidProduct(request.resource.data, companyId);
-        allow update: if isCompanyMember(companyId) &&
-                         tenantCompanyIdNotTampered(companyId) &&
+        allow update: if tenantCompanyIdNotTampered(companyId) &&
                          immutableIfPresent('createdAt') &&
-                         isValidProduct(request.resource.data, companyId);
+                         isValidProduct(request.resource.data, companyId) &&
+                         (
+                           isCompanyManagerOrAdmin(companyId) ||
+                           (isCompanyMember(companyId) &&
+                            request.resource.data.diff(resource.data).affectedKeys()
+                              .hasOnly(['stock', 'updatedAt']))
+                         );
         allow delete: if isCompanyAdmin(companyId);
       }
 
@@ -732,15 +779,20 @@ service cloud.firestore {
                          ('name' in request.resource.data &&
                           isNonEmptyStr(request.resource.data.name, 200)) &&
                          isValidCustomer(request.resource.data, companyId);
-        allow update: if isCompanyMember(companyId) &&
-                         tenantCompanyIdNotTampered(companyId) &&
+        allow update: if tenantCompanyIdNotTampered(companyId) &&
                          immutableIfPresent('createdAt') &&
                          (!('name' in resource.data) ||
                           resource.data.name == null ||
                           resource.data.name == '' ||
                           ('name' in request.resource.data &&
                            isNonEmptyStr(request.resource.data.name, 200))) &&
-                         isValidCustomer(request.resource.data, companyId);
+                         isValidCustomer(request.resource.data, companyId) &&
+                         (
+                           isCompanyManagerOrAdmin(companyId) ||
+                           (isCompanyMember(companyId) &&
+                            request.resource.data.diff(resource.data).affectedKeys()
+                              .hasOnly(['totalDue', 'loyaltyPoints', 'updatedAt']))
+                         );
         allow delete: if isCompanyAdmin(companyId);
       }
 
@@ -750,15 +802,26 @@ service cloud.firestore {
                          ('invoiceNo' in request.resource.data &&
                           isNonEmptyStr(request.resource.data.invoiceNo, 100)) &&
                          isValidSale(request.resource.data, companyId);
-        allow update: if isCompanyMember(companyId) &&
-                         tenantCompanyIdNotTampered(companyId) &&
+        allow update: if tenantCompanyIdNotTampered(companyId) &&
                          immutableIfPresent('createdAt') &&
                          (!('invoiceNo' in resource.data) ||
                           resource.data.invoiceNo == null ||
                           resource.data.invoiceNo == '' ||
                           ('invoiceNo' in request.resource.data &&
                            isNonEmptyStr(request.resource.data.invoiceNo, 100))) &&
-                         isValidSale(request.resource.data, companyId);
+                         isValidSale(request.resource.data, companyId) &&
+                         (
+                           isCompanyManagerOrAdmin(companyId) ||
+                           (isCompanyMember(companyId) &&
+                            request.resource.data.diff(resource.data).affectedKeys()
+                              .hasOnly(['paid', 'due', 'status', 'payments',
+                                        'lastPaymentAmount', 'lastPaymentMethod',
+                                        'lastPaymentDate', 'updatedAt']) &&
+                            (!('status' in request.resource.data) ||
+                             request.resource.data.status != 'RETURNED') &&
+                            (!('status' in resource.data) ||
+                             resource.data.status != 'RETURNED'))
+                         );
         allow delete: if isCompanyAdmin(companyId);
       }
 
@@ -766,7 +829,7 @@ service cloud.firestore {
         allow read: if isCompanyMember(companyId);
         allow create: if isCompanyMember(companyId) &&
                          isValidExpense(request.resource.data, companyId);
-        allow update: if isCompanyMember(companyId) &&
+        allow update: if isCompanyManagerOrAdmin(companyId) &&
                          tenantCompanyIdNotTampered(companyId) &&
                          immutableIfPresent('createdAt') &&
                          isValidExpense(request.resource.data, companyId);
@@ -788,10 +851,24 @@ service cloud.firestore {
         allow read: if isCompanyMember(companyId);
         allow create: if isCompanyMember(companyId) &&
                          isValidPurchase(request.resource.data, companyId);
-        allow update: if isCompanyMember(companyId) &&
+        allow update: if isCompanyManagerOrAdmin(companyId) &&
                          tenantCompanyIdNotTampered(companyId) &&
                          immutableIfPresent('createdAt') &&
                          isValidPurchase(request.resource.data, companyId);
+        allow delete: if isCompanyAdmin(companyId);
+      }
+
+      // Atomic Invoice & Sequence Counters
+      match /counters/{counterId} {
+        allow read: if isCompanyMember(companyId);
+        allow create, update: if isCompanyMember(companyId) &&
+                                 hasOnlyAllowedKeys(request.resource.data, ['seq', 'prefix', 'companyId', 'updatedAt']) &&
+                                 hasValidTenantCompanyId(request.resource.data, companyId) &&
+                                 ('seq' in request.resource.data &&
+                                  request.resource.data.seq is int &&
+                                  request.resource.data.seq >= 1) &&
+                                 isValidOptStr(request.resource.data, 'prefix', 20) &&
+                                 isValidOptDateValue(request.resource.data, 'updatedAt');
         allow delete: if isCompanyAdmin(companyId);
       }
 
@@ -826,8 +903,9 @@ service cloud.firestore {
                            (isCompanyOwner(companyId) &&
                             (staffId == request.auth.uid || isNotOwnerFlag(request.resource.data))) ||
                            (staffId == request.auth.uid &&
-                            isCompanyMember(companyId) &&
-                            isNotOwnerFlag(request.resource.data))
+                            isCompanyStaffMember(companyId) &&
+                            isNotOwnerFlag(request.resource.data) &&
+                            staffRoleMatchesUserDoc(request.resource.data))
                          );
 
         allow update: if isValidStaffDoc(request.resource.data, companyId) &&
@@ -840,7 +918,7 @@ service cloud.firestore {
                               : (isNotOwnerFlag(resource.data) && isNotOwnerFlag(request.resource.data)))) ||
                            (staffId == request.auth.uid &&
                             isCompanyMember(companyId) &&
-                            areImmutableFieldsUnchanged(['isOwner', 'roleId', 'role', 'permissions']))
+                            areImmutableFieldsUnchanged(['isOwner', 'roleId', 'role', 'permissions', 'status']))
                          );
 
         allow delete: if resource != null &&
@@ -861,10 +939,10 @@ service cloud.firestore {
     // =========================================================================
 
     match /staffInvites/{emailLower} {
-      // Invited user can look up their own email doc; owning company owner can read existing invites they issued
+      // Invited user (with verified email) can look up their own email doc; owning company owner can read existing invites they issued
       allow get: if isAuthenticated() &&
                     (
-                      (hasAuthEmail() && authEmailLower() == emailLower) ||
+                      (hasVerifiedAuthEmail() && authEmailLower() == emailLower) ||
                       (resource != null &&
                        isBoundUser(resource.data) &&
                        isCompanyOwner(resource.data.companyId))
@@ -887,10 +965,10 @@ service cloud.firestore {
                        request.resource.data.companyId == resource.data.companyId &&
                        isValidStaffInvite(request.resource.data, emailLower);
 
-      // Invited user (upon acceptance) or the inviting Company Owner may delete the invite
+      // Invited user (with verified email, upon acceptance) or the inviting Company Owner may delete the invite
       allow delete: if isAuthenticated() &&
                        (
-                         (hasAuthEmail() && authEmailLower() == emailLower) ||
+                         (hasVerifiedAuthEmail() && authEmailLower() == emailLower) ||
                          (resource != null &&
                           isBoundUser(resource.data) &&
                           isCompanyOwner(resource.data.companyId))

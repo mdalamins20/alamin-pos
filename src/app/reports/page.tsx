@@ -18,6 +18,7 @@ import {
   useGetUsersQuery,
 } from '../../store/apiSlice';
 import { exportToCSV, formatDateBD, matchesSelectedShops } from '../../lib/utils';
+import { aggregateFinancialWindow } from '../../lib/accounting';
 import toast from 'react-hot-toast';
 
 const getLocalDateString = (d: Date = new Date()): string => {
@@ -69,66 +70,44 @@ export default function ReportsPage() {
     [rawExpenses, selectedShops, shops.length]
   );
 
+  const inDateRange = (d: string) => {
+    if (startDate || endDate) {
+      if (!d) return false;
+      if (startDate && d < startDate) return false;
+      if (endDate && d > endDate) return false;
+    }
+    return true;
+  };
+
   const filteredSales = useMemo(() => {
     if (!sales) return [];
-    return sales.filter((s: any) => {
-      const d = toLocalYMD(s.createdAt);
-      if (startDate && d && d < startDate) return false;
-      if (endDate && d && d > endDate) return false;
-      return true;
-    });
+    return sales.filter((s: any) => inDateRange(toLocalYMD(s.createdAt)));
   }, [sales, startDate, endDate]);
 
   const filteredExpenses = useMemo(() => {
     if (!expenses) return [];
-    return expenses.filter((e: any) => {
-      const d = toLocalYMD(e.date || e.createdAt);
-      if (startDate && d && d < startDate) return false;
-      if (endDate && d && d > endDate) return false;
-      return true;
-    });
+    return expenses.filter((e: any) => inDateRange(toLocalYMD(e.date || e.createdAt)));
   }, [expenses, startDate, endDate]);
 
+  const productCostMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const p of products || []) {
+      map.set(String(p.id), Number(p.purchasePrice) || 0);
+    }
+    return map;
+  }, [products]);
+
   const summary = useMemo(() => {
-    let revenue = 0;
-    let collected = 0;
-    let due = 0;
-    let returned = 0;
-    let grossProfit = 0;
-
-    filteredSales.forEach((s: any) => {
-      const net = Number(s.netTotal || 0);
-      if (s.status === 'RETURNED') {
-        returned += net;
-        return;
-      }
-      revenue += net;
-      collected += Number(s.paid || 0);
-      due += Number(s.due || 0);
-      let saleProfit = 0;
-      (s.items || []).forEach((item: any) => {
-        const pPrice =
-          Number(item.purchasePrice) ||
-          Number(products?.find((p: any) => String(p.id) === String(item.productId))?.purchasePrice) ||
-          0;
-        const qty = Number(item.quantity) || 1;
-        const itemTotal = Number(item.total) || Number(item.unitPrice || 0) * qty;
-        saleProfit += itemTotal - pPrice * qty;
-      });
-      saleProfit -= Number(s.discount || 0);
-      grossProfit += saleProfit;
-    });
-
-    const totalExp = filteredExpenses.reduce((sum: number, e: any) => sum + (Number(e.amount) || 0), 0);
+    const agg = aggregateFinancialWindow(sales, expenses, [], productCostMap, startDate, endDate);
     return {
-      revenue,
-      collected,
-      due,
-      returned,
-      expenses: totalExp,
-      netProfit: grossProfit - totalExp,
+      revenue: agg.totalRevenue,
+      collected: agg.totalCashCollected,
+      due: agg.totalDueAmount,
+      returned: agg.returnedAmount,
+      expenses: agg.totalExpenses,
+      netProfit: agg.netProfit,
     };
-  }, [filteredSales, filteredExpenses, products]);
+  }, [sales, expenses, productCostMap, startDate, endDate]);
 
   // Monthly Sales Target & Per-Staff Target Progress
   const currentMonthKey = todayStr.slice(0, 7);

@@ -5,7 +5,11 @@ import { useRouter } from 'next/navigation';
 import AppLayout from '@/components/AppLayout';
 import { ProductForm, ProductFormValues } from '@/components/ProductForm';
 import { useDynamicRouteId } from '../../../lib/useDynamicRouteId';
-import { useGetProductsQuery, useUpdateProductMutation } from '../../../store/apiSlice';
+import {
+  useGetProductsQuery,
+  useUpdateProductMutation,
+  useAdjustProductStockMutation,
+} from '../../../store/apiSlice';
 import toast from 'react-hot-toast';
 
 export default function EditProductClient() {
@@ -13,6 +17,7 @@ export default function EditProductClient() {
   const productId = useDynamicRouteId();
   const { data: products, isLoading } = useGetProductsQuery({}, { skip: !productId });
   const [updateProduct] = useUpdateProductMutation();
+  const [adjustProductStock] = useAdjustProductStockMutation();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const product = useMemo(
@@ -45,7 +50,9 @@ export default function EditProductClient() {
     if (!productId || isSubmitting) return;
     setIsSubmitting(true);
     try {
-      await updateProduct({ id: productId, ...payload }).unwrap();
+      // H3: Never overwrite live stock during metadata edit
+      const { stock: _ignoredStock, ...safePayload } = payload;
+      await updateProduct({ id: productId, ...safePayload }).unwrap();
       toast.success('Product updated successfully!');
       router.push('/inventory');
     } catch (err: any) {
@@ -53,6 +60,16 @@ export default function EditProductClient() {
       toast.error(err?.data?.message || err?.message || 'Failed to update product.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleAdjustStock = async (delta: number, reason: string) => {
+    if (!productId) return;
+    try {
+      const updated = await adjustProductStock({ id: productId, delta, reason }).unwrap();
+      toast.success(`Stock adjusted (${delta > 0 ? `+${delta}` : delta}). New stock: ${updated?.stock ?? ''}`);
+    } catch (err: any) {
+      toast.error(err?.data?.message || err?.message || 'Failed to adjust stock.');
     }
   };
 
@@ -90,6 +107,7 @@ export default function EditProductClient() {
         initialValues={initialValues}
         isSubmitting={isSubmitting}
         onSubmit={handleUpdate}
+        onAdjustStock={handleAdjustStock}
       />
     </AppLayout>
   );

@@ -68,20 +68,34 @@ export function matchesSelectedShops(
 
 export function exportToCSV(data: any[], filename: string) {
   if (!data || !data.length) return;
-  const headers = Object.keys(data[0]);
-  const csvRows = [];
-  csvRows.push(headers.join(','));
-  
+  // Collect union of headers across all rows so optional columns are never lost
+  const headerSet = new Set<string>();
   for (const row of data) {
-    const values = headers.map(header => {
-      const val = row[header];
-      return `"${String(val).replace(/"/g, '""')}"`;
-    });
+    if (row && typeof row === 'object') {
+      Object.keys(row).forEach((k) => headerSet.add(k));
+    }
+  }
+  const headers = Array.from(headerSet);
+
+  const sanitizeCell = (val: any): string => {
+    if (val === null || val === undefined) return '""';
+    let str = String(val);
+    // Neutralize CSV formula injection (=, +, -, @, tab, CR)
+    if (/^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+    return `"${str.replace(/"/g, '""')}"`;
+  };
+
+  const csvRows = [headers.map(sanitizeCell).join(',')];
+  for (const row of data) {
+    const values = headers.map((header) => sanitizeCell(row?.[header]));
     csvRows.push(values.join(','));
   }
-  
-  const csvString = csvRows.join('\n');
-  const blob = new Blob([csvString], { type: 'text/csv' });
+
+  // Prefix UTF-8 BOM (\uFEFF) so Excel opens Bengali/Unicode text cleanly
+  const csvString = '\uFEFF' + csvRows.join('\r\n');
+  const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
   const url = window.URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.setAttribute('hidden', '');
@@ -90,6 +104,7 @@ export function exportToCSV(data: any[], filename: string) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+  window.URL.revokeObjectURL(url);
 }
 
 /**

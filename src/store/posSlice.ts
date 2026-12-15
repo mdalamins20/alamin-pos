@@ -14,6 +14,15 @@ export interface CartItem {
   shopId?: string;
 }
 
+export interface HeldSale {
+  id: string;
+  cart: CartItem[];
+  discount?: number;
+  vat?: number;
+  deliveryCharge?: number;
+  createdAt?: string;
+}
+
 interface POSState {
   cart: CartItem[];
   discount: number;
@@ -22,8 +31,29 @@ interface POSState {
   loyaltyPointsToRedeem: number;
   selectedShops: string[];
   activeSellingShopId: string;
-  holdSales: { id: string; cart: CartItem[] }[];
+  holdSales: HeldSale[];
 }
+
+const HELD_SALES_KEY = 'pos_held_sales_v1';
+
+const loadPersistedHolds = (): HeldSale[] => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(HELD_SALES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const savePersistedHolds = (holds: HeldSale[]) => {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(HELD_SALES_KEY, JSON.stringify(holds));
+  } catch {}
+};
 
 const initialState: POSState = {
   cart: [],
@@ -33,7 +63,7 @@ const initialState: POSState = {
   loyaltyPointsToRedeem: 0,
   selectedShops: [],
   activeSellingShopId: '',
-  holdSales: [],
+  holdSales: loadPersistedHolds(),
 };
 
 const posSlice = createSlice({
@@ -109,15 +139,43 @@ const posSlice = createSlice({
     },
     holdSale(state) {
       if (state.cart.length > 0) {
-        state.holdSales.push({ id: Date.now().toString(), cart: [...state.cart] });
+        state.holdSales.push({
+          id: Date.now().toString(),
+          cart: [...state.cart],
+          discount: state.discount,
+          vat: state.vat,
+          deliveryCharge: state.deliveryCharge,
+          createdAt: new Date().toISOString(),
+        });
+        savePersistedHolds(state.holdSales);
         state.cart = [];
+        state.discount = 0;
+        state.deliveryCharge = 0;
+        state.loyaltyPointsToRedeem = 0;
       }
     },
     restoreHoldSale(state, action: PayloadAction<string>) {
       const holdIndex = state.holdSales.findIndex((s) => s.id === action.payload);
       if (holdIndex !== -1) {
-        state.cart = state.holdSales[holdIndex].cart;
+        const target = state.holdSales[holdIndex];
         state.holdSales.splice(holdIndex, 1);
+        // M5: Preserve active cart into holdSales instead of silently discarding it
+        if (state.cart.length > 0) {
+          state.holdSales.push({
+            id: `${Date.now()}`,
+            cart: [...state.cart],
+            discount: state.discount,
+            vat: state.vat,
+            deliveryCharge: state.deliveryCharge,
+            createdAt: new Date().toISOString(),
+          });
+        }
+        state.cart = target.cart;
+        state.discount = Number(target.discount) || 0;
+        if (target.vat !== undefined) state.vat = Number(target.vat) || 0;
+        state.deliveryCharge = Number(target.deliveryCharge) || 0;
+        state.loyaltyPointsToRedeem = 0;
+        savePersistedHolds(state.holdSales);
       }
     },
   },

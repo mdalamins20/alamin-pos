@@ -7,6 +7,7 @@ import {
   onAuthStateChanged,
   createUserWithEmailAndPassword,
   updateProfile,
+  sendEmailVerification,
   User as FirebaseUser,
 } from 'firebase/auth';
 import {
@@ -104,6 +105,11 @@ export const resolveActiveCompanyId = async (forceRefresh = false): Promise<stri
     const userSnap = await getDoc(userRef);
     if (userSnap.exists()) {
       const data = userSnap.data();
+      // C1: Immediately lock out disabled/removed staff accounts
+      if (data.status === 'disabled') {
+        await signOutTenant();
+        return null;
+      }
       const cid = data.companyId ? String(data.companyId) : null;
       const cname = data.companyName ? String(data.companyName) : null;
       setTenantMemoryCache(user.uid, cid, cname);
@@ -141,12 +147,11 @@ export const signInWithGoogleTenant = async (): Promise<{
 
   const cred = await signInWithPopup(auth, provider);
   const fbUser = cred.user;
-  const token = await fbUser.getIdToken();
 
   clearTenantMemoryCache();
   if (typeof window !== 'undefined') {
     localStorage.removeItem('selectedShops');
-    localStorage.setItem('token', token);
+    localStorage.removeItem('token');
     localStorage.setItem('user_id', fbUser.uid);
     localStorage.setItem('user_email', fbUser.email || '');
   }
@@ -171,6 +176,11 @@ export const syncAuthenticatedUserRecord = async (fbUser: FirebaseUser): Promise
 
   if (userSnap.exists()) {
     const data = userSnap.data();
+    // C1: Immediately revoke disabled/removed staff accounts
+    if (data.status === 'disabled') {
+      await signOutTenant();
+      throw new Error('Your staff account has been disabled by the Company Owner.');
+    }
     // Keep Google avatar synced if user doesn't have a custom profile picture
     if (fbUser.photoURL && !data.profilePicture) {
       try {
@@ -183,9 +193,9 @@ export const syncAuthenticatedUserRecord = async (fbUser: FirebaseUser): Promise
     }
   }
 
-  // Check if an owner invited this email as a staff member
+  // H4: Only allow claiming staffInvites when the user's email is verified
   const emailLower = (fbUser.email || '').trim().toLowerCase();
-  if (emailLower) {
+  if (emailLower && fbUser.emailVerified) {
     try {
       const inviteRef = doc(db, 'staffInvites', emailLower);
       const inviteSnap = await getDoc(inviteRef);
@@ -395,6 +405,12 @@ export const createStaffAuthAccount = async (
       try {
         await updateProfile(cred.user, { displayName: displayName.trim() });
       } catch {}
+    }
+    // H4: Send verification email so staff can securely verify & claim their invite
+    try {
+      await sendEmailVerification(cred.user);
+    } catch (verifyErr) {
+      console.warn('Could not send staff verification email:', verifyErr);
     }
     return 'created';
   } catch (err: any) {

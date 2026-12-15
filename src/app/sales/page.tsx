@@ -5,6 +5,7 @@ import { useState, useRef, useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Store } from 'lucide-react';
 import { SaleInvoiceModal } from '../../components/SaleInvoiceModal';
+import { auth } from '../../lib/firebase/config';
 import { getImageUrl, formatDateBD, matchesSelectedShops } from '../../lib/utils';
 import { Input } from '../../components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '../../components/ui/card';
@@ -164,10 +165,13 @@ export default function SalesOrdersPage() {
   }, [salesHistory, selectedShops, shops.length]);
 
   const subTotal = cart.reduce((acc, item) => acc + Number(item.price || 0) * Number(item.quantity || 1), 0);
-  const taxableAmount = Math.max(0, subTotal - discount);
+  const effectiveDiscount = Math.min(subTotal, Math.max(0, Number(discount) || 0));
+  const taxableAmount = Math.max(0, subTotal - effectiveDiscount);
   const vatAmount = Math.round(taxableAmount * (Number(vatPercent || 0) / 100) * 100) / 100;
   const total = Math.max(0, Math.round((taxableAmount + vatAmount + Number(deliveryCharge || 0)) * 100) / 100);
-  const actualPaid = paidInput === '' ? total : Math.max(0, parseFloat(paidInput) || 0);
+  const tenderedAmount = paidInput === '' ? total : Math.max(0, parseFloat(paidInput) || 0);
+  const actualPaid = Math.round(Math.min(tenderedAmount, total) * 100) / 100;
+  const changeAmount = Math.round(Math.max(0, tenderedAmount - total) * 100) / 100;
   const dueAmount = Math.max(0, Math.round((total - actualPaid) * 100) / 100);
 
   const handleBarcodeScan = async (e: React.KeyboardEvent) => {
@@ -232,6 +236,25 @@ export default function SalesOrdersPage() {
       toast.error('No products selected! Please add products to the cart.');
       return;
     }
+    if (!profile) {
+      toast.error('Loading staff profile... Please wait a moment and try again.');
+      return;
+    }
+    if (dueAmount > 0 && !selectedCustomerId) {
+      toast.error('Please select a customer for Due / Credit orders, or collect the full amount.');
+      return;
+    }
+    for (const item of cart) {
+      const unitP = Number(item.price) || 0;
+      if (item.minPrice > 0 && unitP < item.minPrice) {
+        toast.error(`"${item.name}" price (৳${unitP}) cannot be below minimum price (৳${item.minPrice}).`);
+        return;
+      }
+      if (item.maxPrice > 0 && unitP > item.maxPrice) {
+        toast.error(`"${item.name}" price (৳${unitP}) cannot exceed maximum price (৳${item.maxPrice}).`);
+        return;
+      }
+    }
 
     submittingRef.current = true;
     setIsSubmitting(true);
@@ -258,17 +281,19 @@ export default function SalesOrdersPage() {
       const response = await createSale({
         customerId: selectedCustomerId ? String(selectedCustomerId) : null,
         customer: resolvedCustomer,
-        sellerId: profile?.id || 'admin',
-        sellerName: profile?.name || 'Administrator',
+        sellerId: auth.currentUser?.uid || profile.id,
+        sellerName: profile.name || 'Staff',
         shopId: activeShop?.id || null,
         shop: activeShop || null,
         totalAmount: subTotal,
-        discount: discount || 0,
+        discount: effectiveDiscount,
         vatPercent: vatPercent || 0,
         vat: vatAmount,
         deliveryCharge: deliveryCharge || 0,
         netTotal: total,
+        tendered: tenderedAmount,
         paid: actualPaid,
+        change: changeAmount,
         due: dueAmount,
         paymentMethod: paymentMethod || defaultPaymentMethod,
         status: dueAmount > 0 ? 'DUE' : 'PRE_ORDER',
@@ -281,12 +306,14 @@ export default function SalesOrdersPage() {
         customer: response?.customer || resolvedCustomer,
         shop: response?.shop || activeShop || null,
         totalAmount: response?.totalAmount ?? subTotal,
-        discount: response?.discount ?? (discount || 0),
+        discount: response?.discount ?? effectiveDiscount,
         vatPercent: response?.vatPercent ?? (vatPercent || 0),
         vat: response?.vat ?? vatAmount,
         deliveryCharge: response?.deliveryCharge ?? (deliveryCharge || 0),
         netTotal: response?.netTotal ?? total,
+        tendered: response?.tendered ?? tenderedAmount,
         paid: response?.paid ?? actualPaid,
+        change: response?.change ?? changeAmount,
         due: response?.due ?? dueAmount,
         paymentMethod: response?.paymentMethod || paymentMethod || defaultPaymentMethod,
         sellerName: response?.sellerName || profile?.name || 'Staff',
@@ -711,6 +738,12 @@ export default function SalesOrdersPage() {
                       className="w-28 h-8 text-right font-bold text-sm border-green-400 bg-white"
                     />
                   </div>
+                  {changeAmount > 0 && (
+                    <div className="flex justify-between items-center text-xs font-bold text-emerald-700 pt-1 border-t border-emerald-200">
+                      <span>Change Returned:</span>
+                      <span className="text-sm">৳ {Number(changeAmount).toFixed(2)}</span>
+                    </div>
+                  )}
                   {dueAmount > 0 && (
                     <div className="flex justify-between items-center text-xs font-bold text-red-600 pt-1 border-t border-red-200">
                       <span>Due Balance:</span>
@@ -773,7 +806,7 @@ export default function SalesOrdersPage() {
                   </button>
                   <button
                     type="button"
-                    disabled={isSubmitting || cart.length === 0}
+                    disabled={isSubmitting || !profile || cart.length === 0}
                     onClick={handleCheckout}
                     className="col-span-2 px-4 py-3 bg-primary text-primary-foreground font-bold rounded-lg hover:bg-primary/90 text-sm sm:text-base shadow-md transition-all cursor-pointer disabled:opacity-50"
                   >

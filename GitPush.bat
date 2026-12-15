@@ -1,10 +1,10 @@
 @echo off
 setlocal enabledelayedexpansion
-title GitHub Auto Push Script
+title GitHub Safe Push Script
 color 07
 
 echo =======================================================
-echo          GitHub Auto Push ^& Sync Script
+echo          GitHub Safe Push ^& Sync Script
 echo =======================================================
 echo.
 
@@ -15,7 +15,7 @@ if not exist ".git" (
     echo Please initialize with "git init" and connect to GitHub first.
     echo.
     pause
-    exit /b
+    exit /b 1
 )
 
 :: 2. Detect the current branch
@@ -25,7 +25,7 @@ if "%CURRENT_BRANCH%"=="" SET CURRENT_BRANCH=main
 echo [INFO] Current Branch: !CURRENT_BRANCH!
 echo.
 
-:: 3. Show what code is new/modified (Files to be pushed)
+:: 3. Show what code is new/modified
 echo =======================================================
 echo [LOG] NEW / MODIFIED FILES TO PUSH:
 git status -s
@@ -34,7 +34,7 @@ echo.
 
 :: 4. Ask for a commit message
 set /p commit_msg="Enter commit message (Leave blank for auto-timestamp): "
-if "!commit_msg!"=="" set commit_msg=Auto Push Update - %date% %time%
+if "!commit_msg!"=="" set commit_msg=chore: update %date% %time%
 
 echo.
 echo [INFO] Staging all files...
@@ -44,53 +44,30 @@ echo [INFO] Committing changes...
 git commit -m "!commit_msg!"
 
 echo.
-echo [INFO] Attempting standard push to GitHub...
-:: Redirecting standard error to a temporary log file to read it if it fails
+echo [INFO] Pushing safely to GitHub (never force-pushing)...
 git push origin !CURRENT_BRANCH! 2> push_error_log.txt
 
-:: 5. Handle conflicts and force push
 if !errorlevel! neq 0 (
     color 0C
     echo.
-    echo [ERROR] Sir, a conflict or error occurred during the normal push!
+    echo [ERROR] Push failed! Force-push is disabled to protect remote history.
     echo =======================================================
-    echo [LOG] DETAILED ERROR MESSAGE:
     type push_error_log.txt
     echo =======================================================
     echo.
-    
-    color 0E
-    echo [ACTION] Force pushing to delete old remote code and upload local code...
-    
-    git push --force origin !CURRENT_BRANCH! 2> force_push_error_log.txt
-    
-    if !errorlevel! neq 0 (
-        color 0C
-        echo.
-        echo [CRITICAL ERROR] Sir, force push also failed!
-        echo =======================================================
-        echo [LOG] FORCE PUSH ERROR DETAILS:
-        type force_push_error_log.txt
-        echo =======================================================
-    ) else (
-        color 0A
-        echo.
-        echo [SUCCESS] Conflict resolved! Local code successfully force-pushed to GitHub.
-    )
+    echo [NEXT STEP] Run: git pull --rebase origin !CURRENT_BRANCH!
+    echo             Then re-run this script after resolving any conflicts.
 ) else (
     color 0A
     echo.
-    echo [SUCCESS] Code successfully pushed to GitHub without any conflicts, Sir!
+    echo [SUCCESS] Code successfully pushed to GitHub, Sir!
 )
 
-:: 6. Clean up temporary error log files
 if exist push_error_log.txt del push_error_log.txt
-if exist force_push_error_log.txt del force_push_error_log.txt
 
-:: 7. Show final commit history to verify what was successfully pushed
 echo.
 echo =======================================================
-echo [LOG] RECENT COMMIT HISTORY (What is currently on GitHub):
+echo [LOG] RECENT COMMIT HISTORY:
 git log --oneline -n 5
 echo =======================================================
 echo.

@@ -12,6 +12,7 @@ import {
   resolveActiveCompanyId,
   clearTenantMemoryCache,
   getCachedCompanyIdSync,
+  signOutTenant,
 } from '../lib/firebase/tenantAuth';
 import { useGetAuthProfileQuery } from '../store/apiSlice';
 import { canPerform } from '../lib/permissions';
@@ -56,13 +57,22 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const requiredPage = ROUTE_PERMISSION_MAP.find(
     (r) => normalizedPath === r.prefix || normalizedPath.startsWith(`${r.prefix}/`)
   )?.page;
+
+  // C1: If staff account was disabled while logged in, sign them out immediately
+  useEffect(() => {
+    if (authProfile && (authProfile as any).status === 'disabled') {
+      toast.error('Your account access has been revoked by the Company Owner.');
+      signOutTenant().then(() => router.replace('/login'));
+    }
+  }, [authProfile, router]);
+
+  // M2: Fail-closed route guard — never allow unverified/missing profile to view protected pages
   const isRouteDenied =
     !isPublicRoute &&
     authState === 'ready' &&
     !isProfileLoading &&
-    Boolean(authProfile) &&
     Boolean(requiredPage) &&
-    !canPerform(authProfile, requiredPage!, 'view');
+    (!authProfile || !canPerform(authProfile, requiredPage!, 'view'));
 
   // Sync company title on client hydration
   useEffect(() => {
@@ -181,7 +191,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Main Content Area */}
         <main ref={mainRef} className="flex-1 overflow-auto bg-slate-50/50 relative flex flex-col">
-          {isRouteDenied ? (
+          {isProfileLoading ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-6 text-muted-foreground gap-3">
+              <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary/20 border-t-primary" />
+              <p className="text-sm font-medium">Verifying permissions...</p>
+            </div>
+          ) : isRouteDenied ? (
             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3">
               <div className="h-14 w-14 rounded-2xl bg-destructive/10 text-destructive flex items-center justify-center">
                 <ShieldAlert className="h-7 w-7" />

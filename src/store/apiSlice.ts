@@ -6,6 +6,7 @@ import {
   firestoreGetProductByBarcode,
   firestoreCreateProduct,
   firestoreUpdateProduct,
+  firestoreAdjustProductStock,
   firestoreDeleteProduct,
   firestoreGetCustomers,
   firestoreGetCustomer,
@@ -132,6 +133,17 @@ export const apiSlice = createApi({
         }
       },
       invalidatesTags: ['Product'],
+    }),
+    adjustProductStock: builder.mutation<any, { id: IdType; delta: number; reason?: string }>({
+      queryFn: async ({ id, delta, reason }) => {
+        try {
+          const data = await firestoreAdjustProductStock(String(id), delta, reason);
+          return { data };
+        } catch (e: any) {
+          return { error: { message: e?.message || 'Error adjusting stock' } };
+        }
+      },
+      invalidatesTags: ['Product', 'Dashboard'],
     }),
     deleteProduct: builder.mutation<any, IdType>({
       queryFn: async (id) => {
@@ -317,7 +329,7 @@ export const apiSlice = createApi({
           return { error: { message: e?.message || 'Error loading dashboard stats' } };
         }
       },
-      providesTags: ['Dashboard', 'Sale', 'Product', 'Expenses'],
+      providesTags: ['Dashboard', 'Sale', 'Product', 'Expenses', 'Purchase'],
     }),
     getDues: builder.query<any, QueryFilter>({
       queryFn: async (arg) => {
@@ -734,6 +746,7 @@ export const {
   useLazyGetProductByBarcodeQuery,
   useCreateProductMutation,
   useUpdateProductMutation,
+  useAdjustProductStockMutation,
   useDeleteProductMutation,
   useCreateSaleMutation,
   useGetDashboardDataQuery,

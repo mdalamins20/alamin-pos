@@ -9,6 +9,8 @@ import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   updateProfile,
+  sendEmailVerification,
+  signOut,
 } from 'firebase/auth';
 import {
   signInWithGoogleTenant,
@@ -26,6 +28,8 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [verificationNotice, setVerificationNotice] = useState('');
+  const [resendingEmail, setResendingEmail] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -40,6 +44,14 @@ export default function LoginPage() {
       if (isAuthenticatingRef.current) return;
 
       if (fbUser) {
+        const isPasswordUser = fbUser.providerData?.some((p) => p.providerId === 'password');
+        if (isPasswordUser && !fbUser.emailVerified) {
+          setVerificationNotice(
+            `Please verify your email (${fbUser.email}) before continuing. Check your inbox and click the verification link, then sign in again.`
+          );
+          setCheckingSession(false);
+          return;
+        }
         try {
           let cid = await resolveActiveCompanyId();
           if (!cid) {
@@ -53,8 +65,8 @@ export default function LoginPage() {
             router.replace('/onboarding');
             return;
           }
-        } catch {
-          // Stay on login if lookup fails
+        } catch (err: any) {
+          if (err?.message) setError(err.message);
         }
       }
       setCheckingSession(false);
@@ -103,6 +115,7 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading(true);
     setError('');
+    setVerificationNotice('');
 
     if (isDemoConfig) {
       setError('Firebase configuration missing in .env.local.');
@@ -122,14 +135,33 @@ export default function LoginPage() {
         if (name.trim()) {
           await updateProfile(cred.user, { displayName: name.trim() });
         }
+        try {
+          await sendEmailVerification(cred.user);
+        } catch {}
+        isAuthenticatingRef.current = false;
+        setVerificationNotice(
+          `Verification link sent to ${cred.user.email}. Please check your inbox, verify your email, and then sign in.`
+        );
+        setIsRegister(false);
+        return;
       } else {
         cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        // Refresh token/profile to pick up recent email verification clicks
+        try {
+          await cred.user.reload();
+        } catch {}
+        if (!cred.user.emailVerified) {
+          isAuthenticatingRef.current = false;
+          setVerificationNotice(
+            `Your email (${cred.user.email}) is not verified yet. Please click the verification link in your inbox or resend it below.`
+          );
+          return;
+        }
       }
 
-      const token = await cred.user.getIdToken();
       if (typeof window !== 'undefined') {
         localStorage.removeItem('selectedShops');
-        localStorage.setItem('token', token);
+        localStorage.removeItem('token');
         localStorage.setItem('user_id', cred.user.uid);
         localStorage.setItem('user_email', cred.user.email || email.trim());
       }
@@ -191,6 +223,45 @@ export default function LoginPage() {
           {error && (
             <div className="mb-5 rounded-xl border border-destructive/40 bg-destructive/10 p-3.5 text-xs font-medium text-destructive">
               {error}
+            </div>
+          )}
+
+          {verificationNotice && (
+            <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-900 space-y-2">
+              <p>{verificationNotice}</p>
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={resendingEmail || !auth.currentUser}
+                  onClick={async () => {
+                    if (!auth.currentUser) return;
+                    setResendingEmail(true);
+                    try {
+                      await sendEmailVerification(auth.currentUser);
+                      setVerificationNotice(
+                        `A new verification email has been sent to ${auth.currentUser.email}.`
+                      );
+                    } catch (e: any) {
+                      setError(e?.message || 'Could not resend verification email. Try again in a minute.');
+                    } finally {
+                      setResendingEmail(false);
+                    }
+                  }}
+                  className="rounded-lg bg-amber-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {resendingEmail ? 'Sending...' : 'Resend Verification Email'}
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await signOut(auth);
+                    setVerificationNotice('');
+                  }}
+                  className="rounded-lg border border-amber-400 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100 cursor-pointer"
+                >
+                  Switch Account
+                </button>
+              </div>
             </div>
           )}
 

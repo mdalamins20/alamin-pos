@@ -35,8 +35,16 @@ const hasNewCommitsAfterTag =
   topRelease.commitHash !== latestHeadHash;
 
 if (!topRelease || versionChanged || hasNewCommitsAfterTag) {
-  const range = topRelease?.commitHash ? `${topRelease.commitHash}..HEAD` : '-n 15';
-  const rawLog = safeGit(`git log ${range} --pretty=format:%s`);
+  let rawLog = '';
+  if (topRelease?.commitHash) {
+    // L10: Check if commit hash is reachable (shallow clone / rebase safety)
+    const reachable = safeGit(`git cat-file -t ${topRelease.commitHash}`);
+    rawLog = reachable
+      ? safeGit(`git log ${topRelease.commitHash}..HEAD --pretty=format:%s`)
+      : safeGit('git log -n 15 --pretty=format:%s');
+  } else {
+    rawLog = safeGit('git log -n 15 --pretty=format:%s');
+  }
   const subjects = rawLog
     .split(/\r?\n/)
     .map((s) => s.trim())
