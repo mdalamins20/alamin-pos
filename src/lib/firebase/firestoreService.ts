@@ -1279,8 +1279,8 @@ export const firestoreCreateSale = async (saleData: any): Promise<Sale> => {
         const currentDue = Number(custData.totalDue) || 0;
         customerUpdate = {
           ref: custRef,
-          newDue: Math.round((currentDue + due) * 100) / 100,
-          newPoints: currentPoints - pointsRedeemed + pointsEarned,
+          newDue: Math.max(0, Math.round((currentDue + due) * 100) / 100),
+          newPoints: Math.max(0, currentPoints - pointsRedeemed + pointsEarned),
         };
       }
     }

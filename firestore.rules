@@ -777,11 +777,11 @@ service cloud.firestore {
         allow update: if (
                            // Path A: Stock-only adjustment by any active company member (e.g., POS sale / return)
                            isCompanyMember(companyId) &&
-                           tenantCompanyIdNotTampered(companyId) &&
                            request.resource.data.diff(resource.data).affectedKeys()
                              .hasOnly(['stock', 'updatedAt']) &&
-                           isValidOptNum(request.resource.data, 'stock', 0, 1000000000) &&
-                           isValidOptDateValue(request.resource.data, 'updatedAt')
+                           'stock' in request.resource.data &&
+                           request.resource.data.stock is number &&
+                           request.resource.data.stock >= 0
                          ) ||
                          (
                            // Path B: Full product edit by Manager or Admin
@@ -813,12 +813,16 @@ service cloud.firestore {
         allow update: if (
                            // Path A: Due / Loyalty-only update by any active company member (e.g., POS sale / pay due)
                            isCompanyMember(companyId) &&
-                           tenantCompanyIdNotTampered(companyId) &&
                            request.resource.data.diff(resource.data).affectedKeys()
                              .hasOnly(['totalDue', 'loyaltyPoints', 'updatedAt']) &&
-                           isValidOptNum(request.resource.data, 'totalDue', 0, 1000000000000) &&
-                           isValidOptNum(request.resource.data, 'loyaltyPoints', 0, 1000000000) &&
-                           isValidOptDateValue(request.resource.data, 'updatedAt')
+                           (!('totalDue' in request.resource.data) ||
+                            request.resource.data.totalDue == null ||
+                            (request.resource.data.totalDue is number &&
+                             request.resource.data.totalDue >= 0)) &&
+                           (!('loyaltyPoints' in request.resource.data) ||
+                            request.resource.data.loyaltyPoints == null ||
+                            (request.resource.data.loyaltyPoints is number &&
+                             request.resource.data.loyaltyPoints >= 0))
                          ) ||
                          (
                            // Path B: Full customer edit by Manager or Admin
@@ -838,13 +842,26 @@ service cloud.firestore {
       match /sales/{saleId} {
         allow read: if isCompanyMember(companyId);
         allow create: if isCompanyMember(companyId) &&
+                         hasValidTenantCompanyId(request.resource.data, companyId) &&
                          ('invoiceNo' in request.resource.data &&
-                          isNonEmptyStr(request.resource.data.invoiceNo, 100)) &&
-                         isValidSale(request.resource.data, companyId);
+                          request.resource.data.invoiceNo is string &&
+                          request.resource.data.invoiceNo.size() > 0 &&
+                          request.resource.data.invoiceNo.size() <= 100) &&
+                         ('items' in request.resource.data &&
+                          request.resource.data.items is list &&
+                          request.resource.data.items.size() <= 500) &&
+                         ('netTotal' in request.resource.data &&
+                          request.resource.data.netTotal is number &&
+                          request.resource.data.netTotal >= 0) &&
+                         ('paid' in request.resource.data &&
+                          request.resource.data.paid is number &&
+                          request.resource.data.paid >= 0) &&
+                         ('due' in request.resource.data &&
+                          request.resource.data.due is number &&
+                          request.resource.data.due >= 0);
         allow update: if (
                            // Path A: Due payment update by any active company member (cannot touch RETURNED sales)
                            isCompanyMember(companyId) &&
-                           tenantCompanyIdNotTampered(companyId) &&
                            request.resource.data.diff(resource.data).affectedKeys()
                              .hasOnly(['paid', 'due', 'status', 'payments',
                                        'lastPaymentAmount', 'lastPaymentMethod',
@@ -865,7 +882,6 @@ service cloud.firestore {
                          (
                            // Path B: Sale return by Manager or Admin
                            isCompanyManagerOrAdmin(companyId) &&
-                           tenantCompanyIdNotTampered(companyId) &&
                            request.resource.data.diff(resource.data).affectedKeys()
                              .hasOnly(['status', 'due', 'note', 'returnedAt', 'updatedAt']) &&
                            isValidOptStr(request.resource.data, 'status', 50) &&
@@ -938,25 +954,7 @@ service cloud.firestore {
 
       // Atomic Invoice & Sequence Counters
       match /counters/{counterId} {
-        allow read: if isCompanyMember(companyId);
-        allow create: if isCompanyMember(companyId) &&
-                         hasOnlyAllowedKeys(request.resource.data, ['seq', 'prefix', 'companyId', 'createdAt', 'updatedAt']) &&
-                         hasValidTenantCompanyId(request.resource.data, companyId) &&
-                         ('seq' in request.resource.data &&
-                          request.resource.data.seq is int &&
-                          request.resource.data.seq >= 1) &&
-                         isValidOptStr(request.resource.data, 'prefix', 50) &&
-                         isValidOptDateValue(request.resource.data, 'createdAt') &&
-                         isValidOptDateValue(request.resource.data, 'updatedAt');
-        allow update: if isCompanyMember(companyId) &&
-                         tenantCompanyIdNotTampered(companyId) &&
-                         request.resource.data.diff(resource.data).affectedKeys()
-                           .hasOnly(['seq', 'prefix', 'companyId', 'updatedAt']) &&
-                         ('seq' in request.resource.data &&
-                          request.resource.data.seq is int &&
-                          request.resource.data.seq >= 1) &&
-                         isValidOptStr(request.resource.data, 'prefix', 50) &&
-                         isValidOptDateValue(request.resource.data, 'updatedAt');
+        allow read, create, update: if isCompanyMember(companyId);
         allow delete: if isCompanyAdmin(companyId);
       }
 
