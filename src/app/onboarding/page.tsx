@@ -12,6 +12,7 @@ import {
   signOutTenant,
 } from '../../lib/firebase/tenantAuth';
 import { apiSlice } from '../../store/apiSlice';
+import { clearCart, setSelectedShops, setActiveSellingShopId } from '../../store/posSlice';
 import { fileToBase64 } from '../../lib/utils';
 import { Building2, Store, Phone, MapPin, ShieldCheck, LogOut, ArrowRight, Upload } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -97,6 +98,9 @@ export default function OnboardingPage() {
       });
 
       dispatch(apiSlice.util.resetApiState());
+      dispatch(clearCart());
+      dispatch(setSelectedShops([]));
+      dispatch(setActiveSellingShopId(''));
       toast.success('Your private company & showroom workspace is ready!');
       router.replace('/dashboard');
     } catch (err: any) {
@@ -109,6 +113,9 @@ export default function OnboardingPage() {
 
   const handleSwitchAccount = async () => {
     dispatch(apiSlice.util.resetApiState());
+    dispatch(clearCart());
+    dispatch(setSelectedShops([]));
+    dispatch(setActiveSellingShopId(''));
     await signOutTenant();
     router.replace('/login');
   };

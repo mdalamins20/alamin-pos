@@ -62,7 +62,8 @@ export function matchesSelectedShops(
 ): boolean {
   if (!selectedShops || selectedShops.length === 0) return true;
   if (totalShopsCount > 0 && selectedShops.length >= totalShopsCount) return true;
-  if (!itemShopId) return false;
+  // Items without a specific showroom (All / Default Showroom) always remain visible
+  if (!itemShopId) return true;
   return selectedShops.includes(String(itemShopId));
 }
 

@@ -19,7 +19,7 @@ import {
   clearTenantMemoryCache,
 } from '../../lib/firebase/tenantAuth';
 import { apiSlice } from '../../store/apiSlice';
-import { clearCart } from '../../store/posSlice';
+import { clearCart, setSelectedShops, setActiveSellingShopId } from '../../store/posSlice';
 import { ShoppingBag, Lock, Mail, User as UserIcon, ArrowRight, ShieldCheck, Building2 } from 'lucide-react';
 
 export default function LoginPage() {
@@ -85,6 +85,8 @@ export default function LoginPage() {
     try {
       dispatch(apiSlice.util.resetApiState());
       dispatch(clearCart());
+      dispatch(setSelectedShops([]));
+      dispatch(setActiveSellingShopId(''));
 
       const { hasCompany } = await signInWithGoogleTenant();
       if (hasCompany) {
@@ -128,6 +130,8 @@ export default function LoginPage() {
       clearTenantMemoryCache();
       dispatch(apiSlice.util.resetApiState());
       dispatch(clearCart());
+      dispatch(setSelectedShops([]));
+      dispatch(setActiveSellingShopId(''));
 
       let cred;
       if (isRegister) {

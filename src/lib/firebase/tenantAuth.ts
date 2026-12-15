@@ -366,10 +366,10 @@ export const createCompanyWorkspace = async (params: {
     )
   );
 
-  // Cache & select the newly created showroom
+  // Cache company & default to All Showrooms (empty filter) so all new data is immediately visible
   setTenantMemoryCache(user.uid, companyId, companyName);
   if (typeof window !== 'undefined') {
-    localStorage.setItem('selectedShops', JSON.stringify([shopRef.id]));
+    localStorage.removeItem('selectedShops');
   }
 
   return { companyId, shopId: shopRef.id };

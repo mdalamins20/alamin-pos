@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState, useEffect } from 'react';
-import { useDispatch } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
+import { RootState } from '../store';
 import {
   Home,
   ShoppingCart,
@@ -29,7 +30,11 @@ import {
   useGetCompanyQuery,
   apiSlice,
 } from '../store/apiSlice';
-import { clearCart, setSelectedShops as setReduxSelectedShops } from '../store/posSlice';
+import {
+  clearCart,
+  setSelectedShops as setReduxSelectedShops,
+  setActiveSellingShopId,
+} from '../store/posSlice';
 import { signOutTenant } from '../lib/firebase/tenantAuth';
 import { clearAllCompanyReadCache } from '../lib/firebase/readCache';
 import { canPerform, isOwnerOrAdmin } from '../lib/permissions';
@@ -62,6 +67,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const { data: profile, isLoading, isError } = useGetAuthProfileQuery({});
   const { data: company } = useGetCompanyQuery({});
   const { data: shops } = useGetShopsQuery({});
+  const reduxSelectedShops = useSelector((state: RootState) => state.pos.selectedShops);
 
   const [selectedShops, setSelectedShops] = useState<string[]>([]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -78,24 +84,33 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           const normalized = parsed.map(String);
           setSelectedShops(normalized);
           dispatch(setReduxSelectedShops(normalized));
+          return;
         }
       } catch {}
     }
-  }, [dispatch]);
+    setSelectedShops([]);
+    dispatch(setReduxSelectedShops([]));
+  }, [dispatch, company?.id]);
 
-  // M18: Sanitize selectedShops against live shops list so deleted showrooms never break filtering
+  // Sanitize BOTH local & Redux selectedShops against live company shops so stale shop IDs from another company NEVER hide data
   useEffect(() => {
-    if (!Array.isArray(shops) || shops.length === 0 || selectedShops.length === 0) return;
+    if (!Array.isArray(shops) || shops.length === 0) return;
     const validIds = new Set(shops.map((s: any) => String(s.id)));
-    const cleaned = selectedShops.filter((id) => validIds.has(String(id)));
-    if (cleaned.length !== selectedShops.length) {
+    const source = reduxSelectedShops.length > 0 ? reduxSelectedShops : selectedShops;
+    if (source.length === 0) return;
+    const cleaned = source.filter((id) => validIds.has(String(id)));
+    if (cleaned.length !== source.length || cleaned.length !== selectedShops.length) {
       setSelectedShops(cleaned);
       dispatch(setReduxSelectedShops(cleaned));
       if (typeof window !== 'undefined') {
-        localStorage.setItem('selectedShops', JSON.stringify(cleaned));
+        if (cleaned.length > 0) {
+          localStorage.setItem('selectedShops', JSON.stringify(cleaned));
+        } else {
+          localStorage.removeItem('selectedShops');
+        }
       }
     }
-  }, [shops, selectedShops, dispatch]);
+  }, [shops, selectedShops, reduxSelectedShops, dispatch]);
 
   useEffect(() => {
     if (company?.name && typeof window !== 'undefined') {
@@ -106,6 +121,8 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   const handleLogout = async () => {
     dispatch(apiSlice.util.resetApiState());
     dispatch(clearCart());
+    dispatch(setReduxSelectedShops([]));
+    dispatch(setActiveSellingShopId(''));
     await signOutTenant();
     router.replace('/login');
   };

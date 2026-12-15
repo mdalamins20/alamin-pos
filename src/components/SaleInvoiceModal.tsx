@@ -143,6 +143,11 @@ export function SaleInvoiceModal({
       } else if (!ok && !isAuto) {
         toast.error('Could not generate PDF. You can use the Print button.');
       }
+    } catch (err) {
+      console.warn('Invoice PDF generation warning:', err);
+      if (!isAuto) {
+        toast.error('Could not generate PDF. You can use the Print button.');
+      }
     } finally {
       setDownloading(false);
     }
